@@ -6,6 +6,7 @@
 #include "layout.h"
 #include "scene.h"
 #include "sprites.h"
+#include "weather.h"
 #ifdef NINELIVES_DEMO
 #include "demo.h"
 #endif
@@ -79,6 +80,24 @@ static BatteryChargeState prv_battery(void) {
   return demo_battery();
 #else
   return battery_state_service_peek();
+#endif
+}
+
+static WeatherNow prv_weather(void) {
+#ifdef NINELIVES_DEMO
+  return demo_weather();
+#else
+  return weather_now(time(NULL));
+#endif
+}
+
+// The moment `now` describes: a canned time on today's date in demo builds.
+static time_t prv_now_time(const struct tm *now) {
+#ifdef NINELIVES_DEMO
+  return time_start_of_today() + (now->tm_hour * 60 + now->tm_min) * SECONDS_PER_MINUTE;
+#else
+  (void)now;
+  return time(NULL);
 #endif
 }
 
@@ -347,16 +366,30 @@ static void prv_draw_bubble(GContext *ctx, GRect speaker, const char *text, int 
 
 // --- Drawing ----------------------------------------------------------------
 
+// The sky at `now`: real sunrise and sunset when the weather brought them.
+static SceneInput prv_scene_input(const struct tm *now, const WeatherNow *weather) {
+  const int minute = now->tm_hour * 60 + now->tm_min;
+  return (SceneInput) {
+    .sky = sky_state(prv_now_time(now), minute, weather->has_sun ? &weather->sun : NULL),
+    .condition = weather->condition,
+    .local_minute = minute,
+    .animating = prv_animating(),
+    .frame = s_frame,
+  };
+}
+
 // Everything but the date and clock, drawn shifted up by s_scene_shift.
 static void prv_canvas_update(Layer *layer, GContext *ctx) {
   const GameState *state = prv_state();
   const struct tm now = prv_now();
+  const WeatherNow weather = prv_weather();
+  const SceneInput scene = prv_scene_input(&now, &weather);
   // Where the clock layer's digits land in this layer's coordinates.
   const int clock_dy = s_scene_shift - s_clock_shift;
   GRect clock = hud_clock_rect(&now);
   clock.origin.y += clock_dy;
 
-  scene_draw(ctx, &now, prv_animating() && (s_frame / 2) % 2, clock);
+  scene_draw(ctx, &scene, clock);
 
   graphics_context_set_compositing_mode(ctx, GCompOpSet);
   const GRect speaker = state->is_dead ? prv_draw_grave(ctx)
@@ -375,7 +408,9 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
 
 static void prv_clock_update(Layer *layer, GContext *ctx) {
   const struct tm now = prv_now();
-  const ScenePalette *palette = scene_palette(scene_phase(&now));
+  const WeatherNow weather = prv_weather();
+  const SceneInput scene = prv_scene_input(&now, &weather);
+  const ScenePalette *palette = scene_palette(scene.sky.phase, scene.condition);
   // Pushed up by a Quick View, the date row would only show as a sliver.
   if (s_clock_shift == 0) {
     hud_draw_status(ctx, &now, prv_battery(), prv_connected(), palette);
@@ -430,6 +465,25 @@ static void prv_refresh(void) {
   layer_mark_dirty(s_canvas);
 }
 
+// Asks the phone for fresh weather when it's due and the phone is in reach.
+static void prv_maybe_request_weather(void) {
+#ifdef NINELIVES_DEMO
+  return;
+#endif
+  const time_t now = time(NULL);
+  if (!connection_service_peek_pebble_app_connection() || !weather_should_request(now)) {
+    return;
+  }
+  DictionaryIterator *out;
+  if (app_message_outbox_begin(&out) != APP_MSG_OK) {
+    return;
+  }
+  dict_write_uint8(out, MESSAGE_KEY_WeatherRequest, 1);
+  if (app_message_outbox_send() == APP_MSG_OK) {
+    weather_note_request(now);
+  }
+}
+
 static void prv_tick_handler(struct tm *tick_time, TimeUnits units_changed) {
   game_update();
   prv_refresh();
@@ -440,6 +494,7 @@ static void prv_tick_handler(struct tm *tick_time, TimeUnits units_changed) {
       && state->pet_state != PET_STATE_SLEEPING) {
     prv_animate();
   }
+  prv_maybe_request_weather();
 }
 
 static void prv_health_handler(HealthEventType event, void *context) {
@@ -487,10 +542,16 @@ static void prv_tap_handler(AccelAxisType axis, int32_t direction) {
   prv_animate();
 }
 
+// Weather updates and the settings page both arrive here; only a settings
+// change gets the little burst of animation that says it was received.
 static void prv_inbox_received(DictionaryIterator *iter, void *context) {
-  game_on_settings_received(iter);
+  weather_on_message(iter);
+  const bool settings = game_on_settings_received(iter);
   prv_refresh();
-  prv_animate();
+  if (settings) {
+    prv_animate();
+  }
+  prv_maybe_request_weather();
 }
 
 static void prv_inbox_dropped(AppMessageResult reason, void *context) {
@@ -526,6 +587,7 @@ static void prv_window_unload(Window *window) {
 
 static void prv_init(void) {
   game_init();
+  weather_init();
 #ifdef NINELIVES_DEMO
   demo_init();
 #endif

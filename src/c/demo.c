@@ -18,29 +18,40 @@ typedef struct {
   int8_t trend;
   bool disconnected;
   bool health_off;
+  // Weather, shown when not WEATHER_UNKNOWN, and the sun times as minutes
+  // after local midnight (both 0 for none).
+  WeatherCondition condition;
+  int16_t degrees;
+  int16_t sunrise_min;
+  int16_t sunset_min;
 } DemoScene;
+
+#define DEC_SUN 7 * 60 + 10, 16 * 60 + 30
 
 static const DemoScene SCENES[] = {
   { 10, 24, 4210, 8000, 1, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 80, false,
-    CAT_BREED_ORANGE, false, 0, 1, false, false },
+    CAT_BREED_ORANGE, false, 0, 1, false, false, WEATHER_UNKNOWN, 0, 0, 0 },
   { 6, 35, 640, 7600, 2, PET_STATE_LAZY, PET_STATE_LAZY, 64, false,
-    CAT_BREED_TUXEDO, false, 0, -1, false, false },
+    CAT_BREED_TUXEDO, false, 0, -1, false, false, WEATHER_UNKNOWN, 0, 0, 0 },
   { 18, 5, 2100, 10000, 3, PET_STATE_DISTRESSED, PET_STATE_DISTRESSED, 45, false,
-    CAT_BREED_SIAMESE, true, 1, 0, false, false },
+    CAT_BREED_SIAMESE, true, 1, 0, false, false, WEATHER_UNKNOWN, 0, 0, 0 },
   { 23, 40, 9120, 8000, 3, PET_STATE_SLEEPING, PET_STATE_ENERGETIC, 30, false,
-    CAT_BREED_ORANGE, false, 0, 1, false, false },
+    CAT_BREED_ORANGE, false, 0, 1, false, false, WEATHER_UNKNOWN, 0, 0, 0 },
   { 13, 10, 5230, 8000, 2, PET_STATE_CHARGING, PET_STATE_ENERGETIC, 55, true,
-    CAT_BREED_VOID, false, 0, 0, false, false },
+    CAT_BREED_VOID, false, 0, 0, false, false, WEATHER_UNKNOWN, 0, 0, 0 },
   { 16, 45, 6020, 8000, 1, PET_STATE_LOW_BATTERY, PET_STATE_LAZY, 8, false,
-    CAT_BREED_ORANGE, false, 0, 0, false, false },
+    CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_UNKNOWN, 0, 0, 0 },
   { 21, 15, 230, 8000, 0, PET_STATE_DEAD, PET_STATE_DISTRESSED, 70, false,
-    CAT_BREED_ORANGE, false, 1, 0, false, false },
+    CAT_BREED_ORANGE, false, 1, 0, false, false, WEATHER_UNKNOWN, 0, 0, 0 },
   { 12, 0, 10250, 8400, 3, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 90, false,
-    CAT_BREED_ORANGE, false, 1, 1, false, false },
+    CAT_BREED_ORANGE, false, 1, 1, false, false, WEATHER_UNKNOWN, 0, 0, 0 },
   { 9, 30, 0, 8000, 1, PET_STATE_LAZY, PET_STATE_LAZY, 75, false,
-    CAT_BREED_TUXEDO, false, 0, 0, true, true },
+    CAT_BREED_TUXEDO, false, 0, 0, true, true, WEATHER_UNKNOWN, 0, 0, 0 },
   { 15, 20, 4760, 8000, 2, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 60, false,
-    CAT_BREED_SIAMESE, false, 2, 0, false, false },
+    CAT_BREED_SIAMESE, false, 2, 0, false, false, WEATHER_UNKNOWN, 0, 0, 0 },
+  // 6:05 PM in December: dark outside since the 4:30 sunset.
+  { 18, 5, 4210, 8000, 1, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 80, false,
+    CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_CLEAR, 3, DEC_SUN },
 };
 
 static unsigned s_index;
@@ -116,6 +127,19 @@ bool demo_connected(void) {
 
 uint8_t demo_bubble(void) {
   return SCENES[s_index].bubble;
+}
+
+WeatherNow demo_weather(void) {
+  const DemoScene *scene = &SCENES[s_index];
+  const time_t midnight = time_start_of_today();
+  return (WeatherNow) {
+    .current = scene->condition != WEATHER_UNKNOWN,
+    .condition = scene->condition,
+    .degrees = scene->degrees,
+    .has_sun = scene->sunrise_min || scene->sunset_min,
+    .sun = { midnight + scene->sunrise_min * SECONDS_PER_MINUTE,
+             midnight + scene->sunset_min * SECONDS_PER_MINUTE },
+  };
 }
 
 #endif

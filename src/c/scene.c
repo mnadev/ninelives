@@ -14,9 +14,6 @@
 #define SKY_MID_Y SNAP(GROUND_Y * 42 / 100)
 #define SKY_LOW_Y SNAP(GROUND_Y * 72 / 100)
 
-#define SUN_RISE_MIN (6 * 60)
-#define SUN_SET_MIN (20 * 60)
-
 #define C(name) { .argb = GColor##name##ARGB8 }
 
 #ifdef PBL_COLOR
@@ -112,21 +109,8 @@ static const Hill HILLS[] = {
 
 static uint8_t s_hill_height[ART_COLS];
 
-SkyPhase scene_phase(const struct tm *now) {
-  const int hour = now->tm_hour;
-  if (hour >= 5 && hour < 7) {
-    return SKY_DAWN;
-  }
-  if (hour >= 7 && hour < 17) {
-    return SKY_DAY;
-  }
-  if (hour >= 17 && hour < 20) {
-    return SKY_DUSK;
-  }
-  return SKY_NIGHT;
-}
-
-const ScenePalette *scene_palette(SkyPhase phase) {
+const ScenePalette *scene_palette(SkyPhase phase, WeatherCondition condition) {
+  (void)condition;
 #ifdef PBL_COLOR
   return &PALETTES[phase < NUM_SKY_PHASES ? phase : SKY_DAY];
 #else
@@ -226,26 +210,27 @@ static void prv_draw_stars(GContext *ctx, bool twinkle, GRect clock) {
   }
 }
 
-// Draws `art` centred on a point along the sky arc, `t` from 0 (rising) to 1.
-static void prv_draw_on_arc(GContext *ctx, PixelArt art, int t_permille,
-                            const PixelInk *inks, int ink_count, GRect clock) {
+// Draws `art` centred on a point along the sky arc, `t` from 0 (rising) to
+// 1000 (setting), and returns where it went: GRectZero when the clock hides it.
+static GRect prv_draw_on_arc(GContext *ctx, PixelArt art, int t_permille,
+                             const PixelInk *inks, int ink_count, GRect clock) {
   const GSize size = pixel_size(art, PX);
   const int lift = (HORIZON_Y - ZENITH_Y) * 4 * t_permille / 1000 * (1000 - t_permille) / 1000;
   const int cx = t_permille * SCREEN_W / 1000;
   const int cy = HORIZON_Y - lift;
   const GPoint origin = GPoint(SNAP(cx - size.w / 2), SNAP(cy - size.h / 2));
-  if (!prv_behind_clock(art, origin, clock)) {
-    pixel_draw(ctx, art, origin, PX, inks, ink_count);
+  if (prv_behind_clock(art, origin, clock)) {
+    return GRectZero;
   }
+  pixel_draw(ctx, art, origin, PX, inks, ink_count);
+  return GRect(origin.x, origin.y, size.w, size.h);
 }
 
-static void prv_draw_celestial(GContext *ctx, const struct tm *now, SkyPhase phase,
-                               GRect clock) {
-  const int minute = now->tm_hour * 60 + now->tm_min;
-  if (minute >= SUN_RISE_MIN && minute < SUN_SET_MIN) {
+static GRect prv_draw_celestial(GContext *ctx, const SkyState *sky, GRect clock) {
+  if (sky->sun_up) {
 #ifdef PBL_COLOR
     // A low sun glows orange.
-    const bool low = phase != SKY_DAY;
+    const bool low = sky->phase != SKY_DAY;
     const PixelInk inks[] = {
       { 'o', low ? GColorOrange : GColorChromeYellow },
       { 'y', low ? GColorRajah : GColorYellow },
@@ -253,23 +238,20 @@ static void prv_draw_celestial(GContext *ctx, const struct tm *now, SkyPhase pha
 #else
     const PixelInk inks[] = { { 'o', GColorWhite }, { 'y', GColorBlack } };
 #endif
-    const int t = (minute - SUN_RISE_MIN) * 1000 / (SUN_SET_MIN - SUN_RISE_MIN);
-    prv_draw_on_arc(ctx, PIXEL_ART(SUN), t, inks, ARRAY_LENGTH(inks), clock);
-  } else {
-    const int night_len = MINUTES_PER_DAY - SUN_SET_MIN + SUN_RISE_MIN;
-    const int up = (minute - SUN_SET_MIN + MINUTES_PER_DAY) % MINUTES_PER_DAY;
-    const PixelInk inks[] = { { 'm', PBL_IF_COLOR_ELSE(GColorPastelYellow, GColorWhite) } };
-    prv_draw_on_arc(ctx, PIXEL_ART(MOON), up * 1000 / night_len, inks, ARRAY_LENGTH(inks),
-                    clock);
+    return prv_draw_on_arc(ctx, PIXEL_ART(SUN), sky->arc_permille, inks, ARRAY_LENGTH(inks),
+                           clock);
   }
+  const PixelInk inks[] = { { 'm', PBL_IF_COLOR_ELSE(GColorPastelYellow, GColorWhite) } };
+  return prv_draw_on_arc(ctx, PIXEL_ART(MOON), sky->arc_permille, inks, ARRAY_LENGTH(inks),
+                         clock);
 }
 
 #ifdef PBL_COLOR
-static void prv_draw_clouds(GContext *ctx, const struct tm *now, GRect clock) {
+static void prv_draw_clouds(GContext *ctx, int local_minute, GRect clock) {
   const PixelArt cloud = PIXEL_ART(CLOUD);
   const PixelInk inks[] = { { 'w', GColorWhite }, { 's', GColorBabyBlueEyes } };
   const int wrap = ART_COLS + cloud.width;
-  const int drift = (now->tm_hour * 60 + now->tm_min) / 2;
+  const int drift = local_minute / 2;
   const int rows[] = { SNAP(ZENITH_Y - 2 * PX), SNAP((ZENITH_Y + HORIZON_Y) / 2) };
   const int offsets[] = { 0, wrap / 2 + 7 };
   for (unsigned i = 0; i < ARRAY_LENGTH(rows); i++) {
@@ -320,20 +302,21 @@ static void prv_draw_ground(GContext *ctx, const ScenePalette *palette) {
   prv_fill(ctx, GRect(0, PANEL_Y - PX, SCREEN_W, PX), palette->grass_dark);
 }
 
-void scene_draw(GContext *ctx, const struct tm *now, bool twinkle, GRect clock) {
-  const SkyPhase phase = scene_phase(now);
-  const ScenePalette *palette = scene_palette(phase);
+GRect scene_draw(GContext *ctx, const SceneInput *in, GRect clock) {
+  const SkyPhase phase = in->sky.phase;
+  const ScenePalette *palette = scene_palette(phase, in->condition);
 
   prv_draw_sky(ctx, palette);
   if (phase == SKY_NIGHT) {
-    prv_draw_stars(ctx, twinkle, clock);
+    prv_draw_stars(ctx, in->animating && (in->frame / 2) % 2, clock);
   }
-  prv_draw_celestial(ctx, now, phase, clock);
+  const GRect body = prv_draw_celestial(ctx, &in->sky, clock);
 #ifdef PBL_COLOR
   if (phase == SKY_DAY) {
-    prv_draw_clouds(ctx, now, clock);
+    prv_draw_clouds(ctx, in->local_minute, clock);
   }
 #endif
   prv_draw_hills(ctx, palette);
   prv_draw_ground(ctx, palette);
+  return body;
 }

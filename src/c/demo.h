@@ -7,6 +7,7 @@
 
 #include <pebble.h>
 #include "game.h"
+#include "weather.h"
 
 void demo_init(void);
 void demo_next(void);
@@ -17,5 +18,7 @@ BatteryChargeState demo_battery(void);
 bool demo_connected(void);
 // 0: no speech bubble, 1: the mood word, 2: the steps still to go.
 uint8_t demo_bubble(void);
+// The scene's weather and sun times, on today's date.
+WeatherNow demo_weather(void);
 
 #endif
