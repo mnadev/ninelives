@@ -55,7 +55,7 @@ static void test_settings_sent_as_strings_are_parsed(void) {
   shim_dict_add_cstring(&iter, MESSAGE_KEY_Difficulty, "0");
   shim_dict_add_cstring(&iter, MESSAGE_KEY_ActiveStart, "9");
   shim_dict_add_cstring(&iter, MESSAGE_KEY_ActiveEnd, "21");
-  game_on_settings_received(&iter);
+  CHECK(game_on_settings_received(&iter));
 
   const GameSettings *settings = game_get_settings();
   CHECK_EQ(settings->step_goal, 8000);
@@ -307,6 +307,20 @@ static void test_active_hours_can_cross_midnight(void) {
 
   CHECK_EQ(game_get_settings()->active_start, 22);
   CHECK_EQ(game_get_settings()->active_end, 6);
+}
+
+// A weather update must not take the settings path, which saves settings and
+// redoes today's goal.
+static void test_weather_only_message_leaves_game_settings_alone(void) {
+  game_init();
+  persist_delete(PERSIST_KEY_ANIMATION);
+
+  DictionaryIterator iter;
+  shim_dict_reset(&iter);
+  shim_dict_add_int32(&iter, MESSAGE_KEY_WeatherTemp, 97);
+  CHECK(!game_on_settings_received(&iter));
+
+  CHECK(!persist_exists(PERSIST_KEY_ANIMATION));
 }
 
 static void test_scene_animates_every_minute_unless_turned_off(void) {
@@ -600,6 +614,7 @@ static const TestCase TESTS[] = {
   TEST_CASE(test_new_year_rollover_judges_new_years_eve),
   TEST_CASE(test_out_of_range_settings_fall_back_to_defaults),
   TEST_CASE(test_active_hours_can_cross_midnight),
+  TEST_CASE(test_weather_only_message_leaves_game_settings_alone),
   TEST_CASE(test_scene_animates_every_minute_unless_turned_off),
   TEST_CASE(test_smart_goal_starts_a_little_under_your_typical_day),
   TEST_CASE(test_smart_goal_ignores_days_without_the_watch),

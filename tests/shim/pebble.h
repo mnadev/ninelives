@@ -144,4 +144,11 @@ enum {
   MESSAGE_KEY_ActiveStart,
   MESSAGE_KEY_ActiveEnd,
   MESSAGE_KEY_Animation,
+  MESSAGE_KEY_WeatherRequest,
+  MESSAGE_KEY_WeatherTemp,
+  MESSAGE_KEY_WeatherCondition,
+  MESSAGE_KEY_Sunrise,
+  MESSAGE_KEY_Sunset,
+  MESSAGE_KEY_WeatherOn,
+  MESSAGE_KEY_TempUnit,
 };

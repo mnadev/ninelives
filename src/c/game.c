@@ -1,4 +1,5 @@
 #include "game.h"
+#include "message.h"
 
 // Bumped when persisted data from older versions needs cleaning up.
 #define SCHEMA_VERSION 2
@@ -79,30 +80,6 @@ static void prv_save_settings(void) {
   persist_write_int(PERSIST_KEY_ACTIVE_START, s_settings.active_start);
   persist_write_int(PERSIST_KEY_ACTIVE_END, s_settings.active_end);
   persist_write_int(PERSIST_KEY_ANIMATION, s_settings.animate_every_minute);
-}
-
-// Clay sends selects and text inputs as strings, sliders as integers.
-static bool prv_tuple_int(const Tuple *tuple, int32_t *out) {
-  if (!tuple) {
-    return false;
-  }
-  switch (tuple->type) {
-    case TUPLE_CSTRING:
-      *out = atoi(tuple->value->cstring);
-      return true;
-    case TUPLE_INT:
-      *out = tuple->length == 1 ? tuple->value->int8
-           : tuple->length == 2 ? tuple->value->int16
-           : tuple->value->int32;
-      return true;
-    case TUPLE_UINT:
-      *out = tuple->length == 1 ? tuple->value->uint8
-           : tuple->length == 2 ? tuple->value->uint16
-           : (int32_t)tuple->value->uint32;
-      return true;
-    default:
-      return false;
-  }
 }
 
 // Data written by 1.x can hold garbage settings and a goal cached at 30x the
@@ -551,27 +528,39 @@ void game_init(void) {
 void game_deinit(void) {
 }
 
-void game_on_settings_received(DictionaryIterator *iter) {
+bool game_on_settings_received(DictionaryIterator *iter) {
   GameSettings next = s_settings;
   int32_t value;
+  bool found = false;
 
-  if (prv_tuple_int(dict_find(iter, MESSAGE_KEY_StepGoal), &value)) {
+  if (message_int(iter, MESSAGE_KEY_StepGoal, &value)) {
     next.step_goal = value;
+    found = true;
   }
-  if (prv_tuple_int(dict_find(iter, MESSAGE_KEY_CatBreed), &value)) {
+  if (message_int(iter, MESSAGE_KEY_CatBreed, &value)) {
     next.cat_breed = (CatBreed)value;
+    found = true;
   }
-  if (prv_tuple_int(dict_find(iter, MESSAGE_KEY_Difficulty), &value)) {
+  if (message_int(iter, MESSAGE_KEY_Difficulty, &value)) {
     next.difficulty = (Difficulty)value;
+    found = true;
   }
-  if (prv_tuple_int(dict_find(iter, MESSAGE_KEY_ActiveStart), &value)) {
+  if (message_int(iter, MESSAGE_KEY_ActiveStart, &value)) {
     next.active_start = value;
+    found = true;
   }
-  if (prv_tuple_int(dict_find(iter, MESSAGE_KEY_ActiveEnd), &value)) {
+  if (message_int(iter, MESSAGE_KEY_ActiveEnd, &value)) {
     next.active_end = value;
+    found = true;
   }
-  if (prv_tuple_int(dict_find(iter, MESSAGE_KEY_Animation), &value)) {
+  if (message_int(iter, MESSAGE_KEY_Animation, &value)) {
     next.animate_every_minute = value != 0;
+    found = true;
+  }
+  // Weather updates arrive every half hour; saving settings and redoing
+  // today's goal for each would be wasted work.
+  if (!found) {
+    return false;
   }
 
   prv_sanitize_settings(&next);
@@ -579,6 +568,7 @@ void game_on_settings_received(DictionaryIterator *iter) {
   prv_save_settings();
   prv_invalidate_goal_cache();
   game_update();
+  return true;
 }
 
 const GameSettings *game_get_settings(void) {

@@ -96,7 +96,8 @@ void game_init(void);
 void game_deinit(void);
 // Re-reads steps, battery and sleep, and settles any finished days.
 void game_update(void);
-void game_on_settings_received(DictionaryIterator *iter);
+// Applies the game settings in a received message; false when it held none.
+bool game_on_settings_received(DictionaryIterator *iter);
 
 const GameSettings *game_get_settings(void);
 const GameState *game_get_state(void);
