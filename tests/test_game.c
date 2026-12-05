@@ -283,8 +283,8 @@ static void test_out_of_range_settings_fall_back_to_defaults(void) {
   shim_dict_add_cstring(&iter, MESSAGE_KEY_StepGoal, "250000");
   shim_dict_add_cstring(&iter, MESSAGE_KEY_CatBreed, "7");
   shim_dict_add_cstring(&iter, MESSAGE_KEY_Difficulty, "5");
-  shim_dict_add_cstring(&iter, MESSAGE_KEY_ActiveStart, "22");
-  shim_dict_add_cstring(&iter, MESSAGE_KEY_ActiveEnd, "8");
+  shim_dict_add_cstring(&iter, MESSAGE_KEY_ActiveStart, "30");
+  shim_dict_add_cstring(&iter, MESSAGE_KEY_ActiveEnd, "0");
   game_on_settings_received(&iter);
 
   const GameSettings *settings = game_get_settings();
@@ -293,6 +293,34 @@ static void test_out_of_range_settings_fall_back_to_defaults(void) {
   CHECK_EQ(settings->difficulty, DIFFICULTY_STRICT);
   CHECK_EQ(settings->active_start, DEFAULT_ACTIVE_START);
   CHECK_EQ(settings->active_end, DEFAULT_ACTIVE_END);
+}
+
+// Night shifts: 10 PM to 6 AM is a real choice, not a typo.
+static void test_active_hours_can_cross_midnight(void) {
+  game_init();
+
+  DictionaryIterator iter;
+  shim_dict_reset(&iter);
+  shim_dict_add_cstring(&iter, MESSAGE_KEY_ActiveStart, "22");
+  shim_dict_add_cstring(&iter, MESSAGE_KEY_ActiveEnd, "6");
+  game_on_settings_received(&iter);
+
+  CHECK_EQ(game_get_settings()->active_start, 22);
+  CHECK_EQ(game_get_settings()->active_end, 6);
+}
+
+static void test_scene_animates_every_minute_unless_turned_off(void) {
+  game_init();
+  CHECK(game_get_settings()->animate_every_minute);
+
+  DictionaryIterator iter;
+  shim_dict_reset(&iter);
+  shim_dict_add_cstring(&iter, MESSAGE_KEY_Animation, "0");
+  game_on_settings_received(&iter);
+  CHECK(!game_get_settings()->animate_every_minute);
+
+  game_init();
+  CHECK(!game_get_settings()->animate_every_minute);
 }
 
 // --- Smart goal ------------------------------------------------------------
@@ -414,6 +442,26 @@ static void test_fixed_goal_never_moves(void) {
   CHECK_EQ(game_get_state()->goal_trend, 0);
 }
 
+// Picking a new breed mid-day mustn't hide that today's goal moved.
+static void test_changing_settings_keeps_the_goal_trend(void) {
+  const time_t monday = shim_day(2026, 6, 15);
+  prv_fill_days(monday, 28, 8000);
+  shim_set_now(monday, 8, 0, 0);
+  game_init();
+  shim_set_day_steps(monday, 7500);
+  shim_set_now(monday + SECONDS_PER_DAY, 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->goal_trend, 1);
+
+  shim_set_now(monday + SECONDS_PER_DAY, 12, 0, 0);
+  DictionaryIterator iter;
+  shim_dict_reset(&iter);
+  shim_dict_add_cstring(&iter, MESSAGE_KEY_CatBreed, "2");
+  game_on_settings_received(&iter);
+  CHECK_EQ(game_get_state()->step_goal, 7600);
+  CHECK_EQ(game_get_state()->goal_trend, 1);
+}
+
 // --- Mood -----------------------------------------------------------------
 
 // On Forgiving, half the goal keeps the cat alive, so pace is measured
@@ -440,6 +488,93 @@ static void test_pace_is_tracked_while_charging(void) {
   CHECK_EQ(game_get_state()->pace_state, PET_STATE_DISTRESSED);
 }
 
+// From 10 PM to 6 AM a calendar day holds 8 active hours: midnight to 6 AM
+// and 10 PM to midnight.
+static void test_pace_follows_active_hours_across_midnight(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_ACTIVE_START, 22);
+  persist_write_int(PERSIST_KEY_ACTIVE_END, 6);
+  shim_set_day_steps(day[0], 2000);
+  shim_set_now(day[0], 3, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->expected_steps, 3000);
+  CHECK_EQ(game_get_state()->pet_state, PET_STATE_DISTRESSED);
+
+  // Midday sits between the two stretches, with 6 of the 8 hours behind you.
+  shim_set_day_steps(day[0], 6000);
+  shim_set_now(day[0], 12, 0, 0);
+  game_update();
+  CHECK_EQ(game_get_state()->expected_steps, 6000);
+  CHECK_EQ(game_get_state()->pet_state, PET_STATE_ENERGETIC);
+}
+
+// The same hour for From and Until wraps all the way round: all day.
+static void test_matching_active_hours_mean_all_day(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_ACTIVE_START, 9);
+  persist_write_int(PERSIST_KEY_ACTIVE_END, 9);
+  shim_set_day_steps(day[0], 1000);
+  shim_set_now(day[0], 6, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->expected_steps, 2000);
+}
+
+// --- Battery and Health ----------------------------------------------------
+
+// Older watches report charge in 10% steps, so 10% is the last reading before
+// the empty one that comes just before low-power mode.
+static void test_cat_warns_at_the_ten_percent_battery_step(void) {
+  shim_set_battery(10, false, false);
+  game_init();
+  CHECK_EQ(game_get_state()->pet_state, PET_STATE_LOW_BATTERY);
+
+  shim_set_battery(20, false, false);
+  game_update();
+  CHECK(game_get_state()->pet_state != PET_STATE_LOW_BATTERY);
+}
+
+// With tracking switched off, Health still reports days, just with no steps.
+static void test_days_without_steps_suggest_health_is_off(void) {
+  const time_t *day = prv_days();
+  shim_set_day_steps(day[0], 0);
+  shim_set_day_steps(day[1], 0);
+  shim_set_day_steps(day[2], 0);
+  shim_set_now(day[2], 15, 0, 0);
+  game_init();
+  CHECK(game_get_state()->health_off);
+  CHECK(game_get_state()->pet_state != PET_STATE_DISTRESSED);
+}
+
+static void test_a_slow_start_is_not_mistaken_for_health_off(void) {
+  const time_t *day = prv_days();
+  shim_set_day_steps(day[1], 4000);
+  shim_set_now(day[2], 9, 0, 0);
+  game_init();
+  CHECK(!game_get_state()->health_off);
+
+  // Two quiet days, but steps are coming in today.
+  shim_reset();
+  shim_set_day_steps(day[2], 300);
+  shim_set_now(day[2], 9, 0, 0);
+  game_init();
+  CHECK(!game_get_state()->health_off);
+}
+
+// Losing access mid-morning shows at once, not after days of silence.
+static void test_denied_health_permission_is_reported(void) {
+  const time_t *day = prv_days();
+  shim_set_day_steps(day[1], 4000);
+  shim_set_now(day[2], 7, 0, 0);
+  game_init();
+  CHECK(!game_get_state()->health_off);
+
+  shim_set_health_permission(false);
+  game_update();
+  CHECK(game_get_state()->health_off);
+}
+
 typedef struct {
   const char *name;
   void (*fn)(void);
@@ -464,6 +599,8 @@ static const TestCase TESTS[] = {
   TEST_CASE(test_days_older_than_a_week_are_not_judged),
   TEST_CASE(test_new_year_rollover_judges_new_years_eve),
   TEST_CASE(test_out_of_range_settings_fall_back_to_defaults),
+  TEST_CASE(test_active_hours_can_cross_midnight),
+  TEST_CASE(test_scene_animates_every_minute_unless_turned_off),
   TEST_CASE(test_smart_goal_starts_a_little_under_your_typical_day),
   TEST_CASE(test_smart_goal_ignores_days_without_the_watch),
   TEST_CASE(test_smart_goal_judges_weekends_against_weekends),
@@ -472,8 +609,15 @@ static const TestCase TESTS[] = {
   TEST_CASE(test_smart_goal_settles_on_steady_days),
   TEST_CASE(test_smart_goal_stops_rising_at_ten_percent_over),
   TEST_CASE(test_fixed_goal_never_moves),
+  TEST_CASE(test_changing_settings_keeps_the_goal_trend),
   TEST_CASE(test_forgiving_mood_tracks_half_the_goal),
   TEST_CASE(test_pace_is_tracked_while_charging),
+  TEST_CASE(test_pace_follows_active_hours_across_midnight),
+  TEST_CASE(test_matching_active_hours_mean_all_day),
+  TEST_CASE(test_cat_warns_at_the_ten_percent_battery_step),
+  TEST_CASE(test_days_without_steps_suggest_health_is_off),
+  TEST_CASE(test_a_slow_start_is_not_mistaken_for_health_off),
+  TEST_CASE(test_denied_health_permission_is_reported),
 };
 
 int main(void) {

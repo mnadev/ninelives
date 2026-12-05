@@ -490,16 +490,42 @@ def save_sprite(img: Image.Image, base_filename: str, scale: int,
 
 
 def save_sprite_mirrored(img: Image.Image, base_filename: str, scale: int,
-                         resources: list, generated: dict[str, Image.Image]) -> None:
+                         resources: list, generated: dict[str, Image.Image]) -> Image.Image:
     """Save a horizontally mirrored variant (left-facing)."""
     mirrored = img.transpose(Image.FLIP_LEFT_RIGHT)
     save_sprite(mirrored, base_filename, scale, resources, generated)
+    return mirrored
+
+
+def with_bw_halo(img: Image.Image, scale: int = 2) -> Image.Image:
+    """Give a ~bw sprite a 1-art-pixel halo of opaque black.
+
+    White line art melts into pale background lines, so any transparent
+    cell touching an opaque cell (8-neighbourhood on the art grid) turns
+    black. The canvas size is unchanged; the halo clips at the edges.
+    """
+    out = img.copy()
+    w, h = out.width // scale, out.height // scale
+    px = out.load()
+    opaque = {(x, y) for y in range(h) for x in range(w)
+              if px[x * scale, y * scale] != 0}
+    for y in range(h):
+        for x in range(w):
+            if (x, y) in opaque:
+                continue
+            if any((x + dx, y + dy) in opaque
+                   for dy in (-1, 0, 1) for dx in (-1, 0, 1)):
+                for dy in range(scale):
+                    for dx in range(scale):
+                        px[x * scale + dx, y * scale + dy] = 1
+    return out
 
 
 def save_bw_variant(img: Image.Image, base_filename: str,
                     generated: dict[str, Image.Image]) -> None:
     """Save a ~bw tagged copy for 1-bit platforms (diorite/flint)."""
     bw_filename = f"{Path(base_filename).stem}~bw.png"
+    img = with_bw_halo(img)
     save_png(img, OUT_DIR / bw_filename)
     generated[bw_filename] = img
 
@@ -544,6 +570,8 @@ def main() -> None:
         "charging": (2, make_charging),
     }
     mirror_anims = {"walk", "idle"}
+    # 2x colour cat art, reused below for the smaller emery back-row cats.
+    far: list[tuple[str, Image.Image]] = []
 
     for scale in (2, 3):
         for breed in BREEDS:
@@ -553,9 +581,14 @@ def main() -> None:
                     filename = f"cat_{breed}_{anim}_{frame}.png"
                     img = render(factory(frame), cm, GRID_W, scale=scale)
                     save_sprite(img, filename, scale, resources, generated)
+                    if scale == 2:
+                        far.append((filename, img))
                     if anim in mirror_anims:
                         left_filename = f"cat_{breed}_{anim}_left_{frame}.png"
-                        save_sprite_mirrored(img, left_filename, scale, resources, generated)
+                        mirrored = save_sprite_mirrored(img, left_filename, scale,
+                                                        resources, generated)
+                        if scale == 2:
+                            far.append((left_filename, mirrored))
 
         shared_cm = charmap_for(None)
         shared: dict[str, Image.Image] = {
@@ -591,6 +624,19 @@ def main() -> None:
     }
     for filename, img in shared_bw.items():
         save_bw_variant(img, filename, generated)
+
+    # Smaller back-row cats for emery: the 2x art under a base name with no
+    # ~emery sibling, so the SDK ships it as-is. Other platforms skip these.
+    for filename, img in far:
+        stem = Path(filename).stem
+        far_filename = f"{stem}_far.png"
+        save_png(img, OUT_DIR / far_filename)
+        resources.append({
+            "type": "bitmap",
+            "name": resource_name(far_filename),
+            "file": f"images/{far_filename}",
+            "targetPlatforms": ["emery"],
+        })
 
     manifest_path = ROOT / "tools" / "generated_resources.json"
     manifest_path.write_text(json.dumps(resources, indent=2) + "\n")

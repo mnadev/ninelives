@@ -57,7 +57,8 @@ module.exports = [
         defaultValue: '0',
         label: 'Daily step goal',
         description: 'Smart starts a little under your typical day, with weekends counted '
-          + 'separately. Each day you hit it, the next asks 5% more; each miss eases it back.',
+          + 'separately. Each day you hit it, the next asks 5% more; each miss eases it back. '
+          + 'A ▲ or ▼ next to the goal on your watch means it moved since yesterday.',
         options: goalOptions()
       },
       {
@@ -91,6 +92,18 @@ module.exports = [
           { value: '2', label: 'Siamese' },
           { value: '3', label: 'Void (black)' }
         ]
+      },
+      {
+        type: 'select',
+        messageKey: 'Animation',
+        defaultValue: '1',
+        label: 'Playtime',
+        description: 'Every minute your cats play for a few seconds. Turning it off saves a '
+          + 'little battery; a flick of the wrist still wakes them.',
+        options: [
+          { value: '1', label: 'Every minute' },
+          { value: '0', label: 'Only when I flick my wrist' }
+        ]
       }
     ]
   },
@@ -104,7 +117,8 @@ module.exports = [
       {
         type: 'text',
         defaultValue: 'Your cats expect your steps to be spread across these hours, and get '
-          + 'restless when you fall behind. Before the first hour they just relax.'
+          + 'restless when you fall behind. Before the first hour they just relax. Hours can '
+          + 'run past midnight for night shifts, like 10 PM until 6 AM.'
       },
       {
         type: 'select',

@@ -11,6 +11,14 @@ static const char BATTERY[][9] = {
   "ooooooo.",
 };
 
+// A phone with a cross beside it, as tall as the battery.
+static const char PHONE_OFF[][8] = {
+  "ooo.x.x",
+  "o.o..x.",
+  "o.o.x.x",
+  "ooo....",
+};
+
 static const char CAT_HEAD[][8] = {
   "o.....o",
   "oo...oo",
@@ -109,7 +117,7 @@ void hud_draw_battery(GContext *ctx, GPoint origin, BatteryChargeState battery) 
 }
 
 void hud_draw_status(GContext *ctx, const struct tm *now, BatteryChargeState battery,
-                     const ScenePalette *palette) {
+                     bool connected, const ScenePalette *palette) {
   char weekday[8];
   char month[8];
   char text[24];
@@ -120,29 +128,47 @@ void hud_draw_status(GContext *ctx, const struct tm *now, BatteryChargeState bat
 
   const GFont font = fonts_get_system_font(FONT_STATUS);
   const GSize battery_size = hud_battery_size();
+  const PixelArt phone = PIXEL_ART(PHONE_OFF);
+  const int phone_w = connected ? 0 : pixel_size(phone, PX).w + 2 * PX;
 #ifdef PBL_ROUND
-  // Date and battery centred as one group.
+  // Date and icons centred as one group.
   const GSize text_size = prv_text_size(text, font);
-  const int x = (SCREEN_W - (text_size.w + 2 * PX + battery_size.w)) / 2;
+  const int x = (SCREEN_W - (text_size.w + 2 * PX + phone_w + battery_size.w)) / 2;
   prv_draw_on_sky(ctx, text, font, GRect(x, STATUS_Y, text_size.w + 4, STATUS_H),
                   GTextAlignmentLeft, palette->text_shadow, 1);
-  hud_draw_battery(ctx, GPoint(x + text_size.w + 2 * PX, STATUS_ICON_Y), battery);
+  const int icons_x = x + text_size.w + 2 * PX;
 #else
   prv_draw_on_sky(ctx, text, font,
                   GRect(PANEL_PAD, STATUS_Y, SCREEN_W - 2 * PANEL_PAD, STATUS_H),
                   GTextAlignmentLeft, palette->text_shadow, 1);
-  hud_draw_battery(ctx, GPoint(SCREEN_W - PANEL_PAD - battery_size.w, STATUS_ICON_Y), battery);
+  const int icons_x = SCREEN_W - PANEL_PAD - phone_w - battery_size.w;
 #endif
+  if (!connected) {
+    const PixelInk inks[] = {
+      { 'o', GColorWhite },
+      { 'x', PBL_IF_COLOR_ELSE(GColorRed, GColorWhite) },
+    };
+    pixel_draw(ctx, phone, GPoint(icons_x, STATUS_ICON_Y), PX, inks, ARRAY_LENGTH(inks));
+  }
+  hud_draw_battery(ctx, GPoint(icons_x + phone_w, STATUS_ICON_Y), battery);
 }
 
-void hud_draw_clock(GContext *ctx, const struct tm *now, const ScenePalette *palette) {
+static const char *prv_clock_text(const struct tm *now) {
   static char text[8];
   const bool is_24h = clock_is_24h_style();
   strftime(text, sizeof(text), is_24h ? "%H:%M" : "%I:%M", now);
-  const char *shown = (!is_24h && text[0] == '0') ? text + 1 : text;
-  prv_draw_on_sky(ctx, shown, fonts_get_system_font(FONT_TIME),
+  return (!is_24h && text[0] == '0') ? text + 1 : text;
+}
+
+void hud_draw_clock(GContext *ctx, const struct tm *now, const ScenePalette *palette) {
+  prv_draw_on_sky(ctx, prv_clock_text(now), fonts_get_system_font(FONT_TIME),
                   GRect(0, TIME_Y, SCREEN_W, TIME_H), GTextAlignmentCenter,
                   palette->text_shadow, 2);
+}
+
+GRect hud_clock_rect(const struct tm *now) {
+  const GSize size = prv_text_size(prv_clock_text(now), fonts_get_system_font(FONT_TIME));
+  return GRect((SCREEN_W - size.w) / 2, TIME_Y, size.w, TIME_H);
 }
 
 static GColor prv_bar_color(const GameState *state) {
@@ -255,6 +281,16 @@ void hud_draw_panel(GContext *ctx, const GameState *state) {
                   GTextAlignmentLeft, PBL_IF_COLOR_ELSE(GColorPictonBlue, GColorWhite));
   } else {
     prv_draw_lives(ctx, GPoint(badge_x, LIVES_Y), state->cat_count);
+  }
+
+  // Row 2 without a step count: no bar to fill, so ask instead.
+  if (state->health_off && !dead) {
+    prv_draw_text(ctx, "IS HEALTH ON?", label_font,
+                  PBL_IF_ROUND_ELSE(GRect(0, GOAL_Y, SCREEN_W, 24),
+                                    GRect(PANEL_PAD, GOAL_Y, SCREEN_W - 2 * PANEL_PAD, 24)),
+                  PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft),
+                  PBL_IF_COLOR_ELSE(GColorPictonBlue, GColorWhite));
+    return;
   }
 
   // Row 2: the bar, ending in the number it's heading for, with an arrow when

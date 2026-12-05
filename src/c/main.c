@@ -13,7 +13,9 @@
 #define FRAME_MS 200
 // Every minute the scene comes alive for a few seconds.
 #define ANIM_FRAMES (4000 / FRAME_MS)
-#define BUBBLE_FRAMES (2400 / FRAME_MS)
+// A tap's speech bubble says how the cat feels, then how far there is to go.
+#define BUBBLE_FRAMES (3200 / FRAME_MS)
+#define BUBBLE_INFO_FRAMES (BUBBLE_FRAMES / 2)
 
 typedef struct {
   int16_t x;
@@ -27,7 +29,9 @@ typedef struct {
 } Cat;
 
 static Window *s_window;
+// The scene (sky, cats and steps panel), and above it the date and clock.
 static Layer *s_canvas;
+static Layer *s_clock_layer;
 static AppTimer *s_frame_timer;
 static uint16_t s_frame;
 static uint8_t s_anim_frames_left;
@@ -35,6 +39,10 @@ static uint8_t s_bubble_frames_left;
 static int8_t s_hop_frame = -1;
 static Cat s_cats[MAX_CATS];
 static int s_laid_out_count = -1;
+static bool s_connected = true;
+// How far a Timeline Quick View has pushed the scene and the clock up.
+static int16_t s_scene_shift;
+static int16_t s_clock_shift;
 
 // A tap makes every cat hop.
 static const int8_t HOP_OFFSETS[] = { -3 * PX, -5 * PX, -4 * PX, -2 * PX };
@@ -74,13 +82,25 @@ static BatteryChargeState prv_battery(void) {
 #endif
 }
 
-static bool prv_bubble_visible(void) {
+static bool prv_connected(void) {
+#ifdef NINELIVES_DEMO
+  return demo_connected();
+#else
+  return s_connected;
+#endif
+}
+
+// 0: no speech bubble, 1: the mood word, 2: the steps still to go.
+static int prv_bubble_phase(void) {
 #ifdef NINELIVES_DEMO
   if (demo_bubble()) {
-    return true;
+    return demo_bubble();
   }
 #endif
-  return s_bubble_frames_left > 0;
+  if (s_bubble_frames_left == 0) {
+    return 0;
+  }
+  return s_bubble_frames_left > BUBBLE_INFO_FRAMES ? 1 : 2;
 }
 
 // --- Cats -------------------------------------------------------------------
@@ -91,14 +111,6 @@ static bool prv_animating(void) {
 
 static int prv_hop_offset(void) {
   return s_hop_frame >= 0 ? HOP_OFFSETS[s_hop_frame] : 0;
-}
-
-static int prv_min_x(void) {
-  return CAT_MARGIN;
-}
-
-static int prv_max_x(void) {
-  return SCREEN_W - CAT_W - CAT_MARGIN;
 }
 
 static void prv_pick_target(Cat *cat) {
@@ -121,15 +133,17 @@ static void prv_layout_cats(int count) {
   if (count <= 0 || count > MAX_CATS) {
     return;
   }
-  const int span = prv_max_x() - prv_min_x();
   for (int i = 0; i < count; i++) {
     Cat *cat = &s_cats[i];
     const Zone *zone = &ZONES[count - 1][i];
-    cat->min_x = prv_min_x() + span * zone->from / 100;
-    cat->max_x = prv_min_x() + span * zone->to / 100;
-    cat->x = (prv_min_x() + span * zone->start / 100) / PX * PX;
+    // Back-row cats can be drawn smaller, which leaves them more room.
+    const int w = sprites_cat_width(i);
+    const int span = SCREEN_W - w - 2 * CAT_MARGIN;
+    cat->min_x = CAT_MARGIN + span * zone->from / 100;
+    cat->max_x = CAT_MARGIN + span * zone->to / 100;
+    cat->x = (CAT_MARGIN + span * zone->start / 100) / PX * PX;
     cat->back = i > 0;
-    cat->facing = cat->x + CAT_W / 2 <= SCREEN_W / 2 ? CAT_FACING_RIGHT : CAT_FACING_LEFT;
+    cat->facing = cat->x + w / 2 <= SCREEN_W / 2 ? CAT_FACING_RIGHT : CAT_FACING_LEFT;
     cat->frame_offset = i;
     prv_pick_target(cat);
   }
@@ -268,10 +282,32 @@ static const char *prv_bubble_text(const GameState *state) {
     case PET_STATE_DISTRESSED:
       return "walk!";
     case PET_STATE_LAZY:
-      return "walk?";
+      return state->health_off ? "meow?" : "walk?";
     default:
       return state->steps >= state->step_goal ? "yum!" : "meow!";
   }
+}
+
+// "1.2k to go": what's left of today's goal, or of the walk to bring a cat
+// back. False when there's nothing worth saying.
+static bool prv_bubble_info(const GameState *state, char *buffer, size_t size) {
+  if (state->health_off || state->pet_state == PET_STATE_SLEEPING) {
+    return false;
+  }
+  const int32_t left = state->is_dead ? state->resurrection_goal - state->resurrection_progress
+                                      : state->step_goal - state->steps;
+  if (left <= 0) {
+    return false;
+  }
+  if (left < 1000) {
+    snprintf(buffer, size, "%ld to go", (long)left);
+  } else if (left < 10000 && (left + 50) / 100 % 10) {
+    const long tenths = (left + 50) / 100;
+    snprintf(buffer, size, "%ld.%ldk to go", tenths / 10, tenths % 10);
+  } else {
+    snprintf(buffer, size, "%ldk to go", (long)((left + 500) / 1000));
+  }
+  return true;
 }
 
 static int prv_clamp(int value, int low, int high) {
@@ -279,7 +315,7 @@ static int prv_clamp(int value, int low, int high) {
 }
 
 // Above the speaker when there's room under the clock, otherwise beside it.
-static void prv_draw_bubble(GContext *ctx, GRect speaker, const char *text) {
+static void prv_draw_bubble(GContext *ctx, GRect speaker, const char *text, int clock_bottom) {
   const GFont font = fonts_get_system_font(FONT_BUBBLE);
   const GSize text_size = graphics_text_layout_get_content_size(
       text, font, GRect(0, 0, SCREEN_W, 40), GTextOverflowModeFill, GTextAlignmentCenter);
@@ -290,14 +326,14 @@ static void prv_draw_bubble(GContext *ctx, GRect speaker, const char *text) {
   int x;
   int y = speaker.origin.y - h - PX;
   GRect tail;
-  if (y >= CLOCK_BOTTOM) {
+  if (y >= clock_bottom) {
     x = prv_clamp(center_x - w / 2, 2 * PX, SCREEN_W - 2 * PX - w);
     tail = GRect(prv_clamp(center_x, x + 2 * PX, x + w - 3 * PX), y + h, PX, PX);
   } else {
     const bool right = speaker.origin.x + speaker.size.w + PX + w <= SCREEN_W - 2 * PX;
     x = prv_clamp(right ? speaker.origin.x + speaker.size.w + PX : speaker.origin.x - PX - w,
                   2 * PX, SCREEN_W - 2 * PX - w);
-    y = speaker.origin.y < CLOCK_BOTTOM ? CLOCK_BOTTOM : speaker.origin.y;
+    y = speaker.origin.y < clock_bottom ? clock_bottom : speaker.origin.y;
     tail = GRect(right ? x - PX : x + w, y + h - 2 * PX, PX, PX);
   }
 
@@ -311,14 +347,16 @@ static void prv_draw_bubble(GContext *ctx, GRect speaker, const char *text) {
 
 // --- Drawing ----------------------------------------------------------------
 
+// Everything but the date and clock, drawn shifted up by s_scene_shift.
 static void prv_canvas_update(Layer *layer, GContext *ctx) {
   const GameState *state = prv_state();
   const struct tm now = prv_now();
-  const ScenePalette *palette = scene_palette(scene_phase(&now));
+  // Where the clock layer's digits land in this layer's coordinates.
+  const int clock_dy = s_scene_shift - s_clock_shift;
+  GRect clock = hud_clock_rect(&now);
+  clock.origin.y += clock_dy;
 
-  scene_draw(ctx, &now, prv_animating() && (s_frame / 2) % 2);
-  hud_draw_status(ctx, &now, prv_battery(), palette);
-  hud_draw_clock(ctx, &now, palette);
+  scene_draw(ctx, &now, prv_animating() && (s_frame / 2) % 2, clock);
 
   graphics_context_set_compositing_mode(ctx, GCompOpSet);
   const GRect speaker = state->is_dead ? prv_draw_grave(ctx)
@@ -326,9 +364,23 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
   graphics_context_set_compositing_mode(ctx, GCompOpAssign);
 
   hud_draw_panel(ctx, state);
-  if (prv_bubble_visible()) {
-    prv_draw_bubble(ctx, speaker, prv_bubble_text(state));
+  const int phase = prv_bubble_phase();
+  if (phase) {
+    char info[16];
+    const char *text = phase == 2 && prv_bubble_info(state, info, sizeof(info))
+                       ? info : prv_bubble_text(state);
+    prv_draw_bubble(ctx, speaker, text, CLOCK_BOTTOM + clock_dy);
   }
+}
+
+static void prv_clock_update(Layer *layer, GContext *ctx) {
+  const struct tm now = prv_now();
+  const ScenePalette *palette = scene_palette(scene_phase(&now));
+  // Pushed up by a Quick View, the date row would only show as a sliver.
+  if (s_clock_shift == 0) {
+    hud_draw_status(ctx, &now, prv_battery(), prv_connected(), palette);
+  }
+  hud_draw_clock(ctx, &now, palette);
 }
 
 // --- Animation --------------------------------------------------------------
@@ -381,8 +433,11 @@ static void prv_refresh(void) {
 static void prv_tick_handler(struct tm *tick_time, TimeUnits units_changed) {
   game_update();
   prv_refresh();
-  // Let the battery rest while you sleep.
-  if (prv_state()->pet_state != PET_STATE_SLEEPING) {
+  // Let the battery rest while you sleep, while it's low, or when playtime is
+  // turned off. A ghost or a cat in a box would otherwise play all night.
+  const GameState *state = prv_state();
+  if (prv_settings()->animate_every_minute && !state->is_low_battery && !state->is_sleeping
+      && state->pet_state != PET_STATE_SLEEPING) {
     prv_animate();
   }
 }
@@ -398,6 +453,27 @@ static void prv_health_handler(HealthEventType event, void *context) {
 static void prv_battery_handler(BatteryChargeState charge) {
   game_update();
   prv_refresh();
+}
+
+static void prv_connection_handler(bool connected) {
+  s_connected = connected;
+  layer_mark_dirty(s_clock_layer);
+}
+
+// A Timeline Quick View covers the bottom of the screen: slide the scene up so
+// the cats and the steps panel stay in view, and the clock up to make room.
+static void prv_fit_unobstructed(void) {
+  Layer *root = window_get_root_layer(s_window);
+  const GRect bounds = layer_get_bounds(root);
+  const int covered = bounds.size.h - layer_get_unobstructed_bounds(root).size.h;
+  s_scene_shift = covered;
+  s_clock_shift = covered < CLOCK_COMPACT_DY ? covered : CLOCK_COMPACT_DY;
+  layer_set_frame(s_canvas, GRect(0, -s_scene_shift, bounds.size.w, bounds.size.h));
+  layer_set_frame(s_clock_layer, GRect(0, -s_clock_shift, bounds.size.w, bounds.size.h));
+}
+
+static void prv_unobstructed_change(AnimationProgress progress, void *context) {
+  prv_fit_unobstructed();
 }
 
 static void prv_tap_handler(AccelAxisType axis, int32_t direction) {
@@ -423,9 +499,14 @@ static void prv_inbox_dropped(AppMessageResult reason, void *context) {
 
 static void prv_window_load(Window *window) {
   Layer *root = window_get_root_layer(window);
-  s_canvas = layer_create(layer_get_bounds(root));
+  const GRect bounds = layer_get_bounds(root);
+  s_canvas = layer_create(bounds);
   layer_set_update_proc(s_canvas, prv_canvas_update);
   layer_add_child(root, s_canvas);
+  s_clock_layer = layer_create(bounds);
+  layer_set_update_proc(s_clock_layer, prv_clock_update);
+  layer_add_child(root, s_clock_layer);
+  prv_fit_unobstructed();
 
   srand((unsigned int)time(NULL));
   scene_init();
@@ -438,6 +519,7 @@ static void prv_window_unload(Window *window) {
     app_timer_cancel(s_frame_timer);
     s_frame_timer = NULL;
   }
+  layer_destroy(s_clock_layer);
   layer_destroy(s_canvas);
   sprites_deinit();
 }
@@ -460,6 +542,13 @@ static void prv_init(void) {
   health_service_events_subscribe(prv_health_handler, NULL);
   battery_state_service_subscribe(prv_battery_handler);
   accel_tap_service_subscribe(prv_tap_handler);
+  s_connected = connection_service_peek_pebble_app_connection();
+  connection_service_subscribe((ConnectionHandlers) {
+    .pebble_app_connection_handler = prv_connection_handler,
+  });
+  unobstructed_area_service_subscribe((UnobstructedAreaHandlers) {
+    .change = prv_unobstructed_change,
+  }, NULL);
 
   app_message_register_inbox_received(prv_inbox_received);
   app_message_register_inbox_dropped(prv_inbox_dropped);
@@ -467,6 +556,8 @@ static void prv_init(void) {
 }
 
 static void prv_deinit(void) {
+  unobstructed_area_service_unsubscribe();
+  connection_service_unsubscribe();
   accel_tap_service_unsubscribe();
   battery_state_service_unsubscribe();
   health_service_events_unsubscribe();

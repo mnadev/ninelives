@@ -22,10 +22,19 @@
 #define SMART_LEVEL_MIN -2
 #define SMART_LEVEL_MAX 4
 
+// With tracking switched off Health reports days with no steps, so this many
+// silent days before an empty today suggest it's off.
+#define QUIET_DAYS 2
+
 static GameSettings s_settings;
 static GameState s_state;
 static int s_current_day = -1;
 static int32_t s_last_persisted_steps = -1;
+// Settings changed, so today's cached goal needs working out again.
+static bool s_goal_stale;
+// Whether the days before today were silent, and the day that was checked on.
+static bool s_quiet_history;
+static int s_quiet_history_day = -1;
 
 // --- Settings ---------------------------------------------------------------
 
@@ -44,8 +53,8 @@ static void prv_sanitize_settings(GameSettings *settings) {
   if (settings->difficulty != DIFFICULTY_FORGIVING) {
     settings->difficulty = DIFFICULTY_STRICT;
   }
-  if (settings->active_start < 0 || settings->active_end > 24
-      || settings->active_end <= settings->active_start) {
+  if (settings->active_start < 0 || settings->active_start > 23
+      || settings->active_end < 1 || settings->active_end > 24) {
     settings->active_start = DEFAULT_ACTIVE_START;
     settings->active_end = DEFAULT_ACTIVE_END;
   }
@@ -58,6 +67,7 @@ static void prv_load_settings(void) {
     .difficulty = (Difficulty)prv_read_int_or(PERSIST_KEY_DIFFICULTY, DIFFICULTY_STRICT),
     .active_start = prv_read_int_or(PERSIST_KEY_ACTIVE_START, DEFAULT_ACTIVE_START),
     .active_end = prv_read_int_or(PERSIST_KEY_ACTIVE_END, DEFAULT_ACTIVE_END),
+    .animate_every_minute = prv_read_int_or(PERSIST_KEY_ANIMATION, 1) != 0,
   };
   prv_sanitize_settings(&s_settings);
 }
@@ -68,6 +78,7 @@ static void prv_save_settings(void) {
   persist_write_int(PERSIST_KEY_DIFFICULTY, s_settings.difficulty);
   persist_write_int(PERSIST_KEY_ACTIVE_START, s_settings.active_start);
   persist_write_int(PERSIST_KEY_ACTIVE_END, s_settings.active_end);
+  persist_write_int(PERSIST_KEY_ANIMATION, s_settings.animate_every_minute);
 }
 
 // Clay sends selects and text inputs as strings, sliders as integers.
@@ -223,18 +234,22 @@ static int32_t prv_smart_goal(time_t day_start) {
 // the history updates.
 static int32_t prv_goal_for_today(bool day_settled) {
   const int today = game_get_day_number();
-  if (prv_read_int_or(PERSIST_KEY_CACHED_GOAL_DAY, -1) == today
-      && persist_exists(PERSIST_KEY_CACHED_GOAL)) {
+  const bool cached_today = prv_read_int_or(PERSIST_KEY_CACHED_GOAL_DAY, -1) == today
+                            && persist_exists(PERSIST_KEY_CACHED_GOAL);
+  if (cached_today && !s_goal_stale) {
     return persist_read_int(PERSIST_KEY_CACHED_GOAL);
   }
   const int32_t goal = s_settings.step_goal > 0 ? s_settings.step_goal
                                                 : prv_smart_goal(time_start_of_today());
   if (day_settled) {
-    if (persist_exists(PERSIST_KEY_CACHED_GOAL)) {
+    // Only a new day moves the old goal into the trend's comparison; redoing
+    // today's after a settings change keeps yesterday's there.
+    if (!cached_today && persist_exists(PERSIST_KEY_CACHED_GOAL)) {
       persist_write_int(PERSIST_KEY_PREVIOUS_GOAL, persist_read_int(PERSIST_KEY_CACHED_GOAL));
     }
     persist_write_int(PERSIST_KEY_CACHED_GOAL, goal);
     persist_write_int(PERSIST_KEY_CACHED_GOAL_DAY, today);
+    s_goal_stale = false;
   }
   return goal;
 }
@@ -262,7 +277,7 @@ static int32_t prv_survival_steps(int32_t goal) {
 }
 
 static void prv_invalidate_goal_cache(void) {
-  persist_delete(PERSIST_KEY_CACHED_GOAL_DAY);
+  s_goal_stale = true;
 }
 
 // --- Cats -------------------------------------------------------------------
@@ -374,25 +389,32 @@ static void prv_on_day_change(void) {
 
 // --- Live state -------------------------------------------------------------
 
+// Active minutes between midnight and `minute` into the day.
+static int prv_active_minutes_by(int minute) {
+  const int start = s_settings.active_start * 60;
+  const int end = s_settings.active_end * 60;
+  if (start < end) {
+    return minute <= start ? 0 : (minute >= end ? end - start : minute - start);
+  }
+  // Hours that run past midnight: from midnight to the end, then from the
+  // start on. Equal hours make that the whole day.
+  return (minute < end ? minute : end) + (minute > start ? minute - start : 0);
+}
+
 static float prv_get_pace_fraction(void) {
   time_t now = time(NULL);
   struct tm *tm_info = localtime(&now);
-  const int current_minutes = tm_info->tm_hour * 60 + tm_info->tm_min;
-  const int start_minutes = s_settings.active_start * 60;
-  const int end_minutes = s_settings.active_end * 60;
-
-  if (current_minutes <= start_minutes) {
-    return 0.0f;
-  }
-  if (current_minutes >= end_minutes) {
-    return 1.0f;
-  }
-  return (float)(current_minutes - start_minutes) / (float)(end_minutes - start_minutes);
+  return (float)prv_active_minutes_by(tm_info->tm_hour * 60 + tm_info->tm_min)
+       / (float)prv_active_minutes_by(MINUTES_PER_DAY);
 }
 
 // The cat's mood follows how the day is going against the steps it needs.
 static PetState prv_pace_state(void) {
   s_state.expected_steps = (int32_t)((float)s_state.survival_steps * prv_get_pace_fraction());
+  // Without a step count the cats can't tell you're behind, so they just sit.
+  if (s_state.health_off) {
+    return PET_STATE_LAZY;
+  }
   if (s_state.expected_steps <= 0 || s_state.steps >= s_state.expected_steps) {
     return PET_STATE_ENERGETIC;
   }
@@ -416,6 +438,28 @@ static PetState prv_resolve_pet_state(void) {
     return PET_STATE_SLEEPING;
   }
   return s_state.pace_state;
+}
+
+// Health hides nothing from a face when tracking is off; it just counts no
+// steps. Nothing today after silent days, or a refusal, is as close as we get.
+static bool prv_health_seems_off(void) {
+  if (s_state.steps > 0) {
+    return false;
+  }
+  const time_t today_start = time_start_of_today();
+  if (health_service_metric_accessible(HealthMetricStepCount, today_start, time(NULL))
+      & HealthServiceAccessibilityMaskNoPermission) {
+    return true;
+  }
+  const int today = game_get_day_number();
+  if (s_quiet_history_day != today) {
+    const time_t start = prv_shift_midnight(today_start, -QUIET_DAYS);
+    s_quiet_history = !(health_service_metric_accessible(HealthMetricStepCount, start, today_start)
+                        & HealthServiceAccessibilityMaskAvailable)
+                      || health_service_sum(HealthMetricStepCount, start, today_start) <= 0;
+    s_quiet_history_day = today;
+  }
+  return s_quiet_history;
 }
 
 static bool prv_crossed(int32_t before, int32_t after, int32_t line) {
@@ -444,6 +488,7 @@ void game_update(void) {
   const bool day_settled = today == s_current_day;
 
   s_state.steps = (int32_t)health_service_sum_today(HealthMetricStepCount);
+  s_state.health_off = prv_health_seems_off();
   s_state.step_goal = prv_goal_for_today(day_settled);
   s_state.goal_trend = prv_goal_trend(s_state.step_goal);
   s_state.survival_steps = prv_survival_steps(s_state.step_goal);
@@ -451,7 +496,8 @@ void game_update(void) {
   s_state.is_sleeping = (health_service_peek_current_activities() & HealthActivitySleep) != 0;
   const BatteryChargeState battery = battery_state_service_peek();
   s_state.is_charging = battery.is_plugged || battery.is_charging;
-  s_state.is_low_battery = battery.charge_percent < LOW_BATTERY_THRESHOLD;
+  // Older watches report charge in 10% steps, so "below 10" would mean empty.
+  s_state.is_low_battery = battery.charge_percent <= LOW_BATTERY_THRESHOLD;
 
   if (day_settled) {
     prv_update_snapshot();
@@ -483,6 +529,8 @@ void game_init(void) {
   prv_load_settings();
   memset(&s_state, 0, sizeof(s_state));
   s_state.resurrection_goal = RESURRECTION_STEPS;
+  s_goal_stale = false;
+  s_quiet_history_day = -1;
 
   int cats = 1;
   if (persist_exists(PERSIST_KEY_CAT_COUNT)) {
@@ -521,6 +569,9 @@ void game_on_settings_received(DictionaryIterator *iter) {
   }
   if (prv_tuple_int(dict_find(iter, MESSAGE_KEY_ActiveEnd), &value)) {
     next.active_end = value;
+  }
+  if (prv_tuple_int(dict_find(iter, MESSAGE_KEY_Animation), &value)) {
+    next.animate_every_minute = value != 0;
   }
 
   prv_sanitize_settings(&next);

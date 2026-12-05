@@ -19,6 +19,8 @@ void shim_set_day_steps(time_t day, int32_t steps);
 void shim_set_average_daily_steps(int32_t steps);
 // Whether Health history can be read at all.
 void shim_set_health_available(bool available);
+// Whether this face may read Health; denied reads report NoPermission.
+void shim_set_health_permission(bool granted);
 void shim_set_sleeping(bool sleeping);
 
 void shim_set_battery(uint8_t percent, bool charging, bool plugged);

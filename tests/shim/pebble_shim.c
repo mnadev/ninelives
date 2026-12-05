@@ -23,6 +23,7 @@ static int s_day_count;
 static time_t s_now;
 static int32_t s_average_daily_steps;
 static bool s_health_available;
+static bool s_health_permitted;
 static bool s_sleeping;
 static BatteryChargeState s_battery;
 
@@ -47,6 +48,7 @@ void shim_reset(void) {
   s_now = shim_day(2026, 6, 1) + 12 * SECONDS_PER_HOUR;
   s_average_daily_steps = 0;
   s_health_available = true;
+  s_health_permitted = true;
   s_sleeping = false;
   s_battery = (BatteryChargeState){ .charge_percent = 80, .is_charging = false, .is_plugged = false };
 }
@@ -81,6 +83,10 @@ void shim_set_average_daily_steps(int32_t steps) {
 
 void shim_set_health_available(bool available) {
   s_health_available = available;
+}
+
+void shim_set_health_permission(bool granted) {
+  s_health_permitted = granted;
 }
 
 void shim_set_sleeping(bool sleeping) {
@@ -149,7 +155,7 @@ static bool prv_clamp_range(time_t *start, time_t *end) {
 }
 
 HealthValue health_service_sum(HealthMetric metric, time_t time_start, time_t time_end) {
-  if (metric != HealthMetricStepCount || !s_health_available) {
+  if (metric != HealthMetricStepCount || !s_health_available || !s_health_permitted) {
     return 0;
   }
   if (!prv_clamp_range(&time_start, &time_end)) {
@@ -188,7 +194,7 @@ HealthValue health_service_sum(HealthMetric metric, time_t time_start, time_t ti
 }
 
 HealthValue health_service_sum_today(HealthMetric metric) {
-  if (metric != HealthMetricStepCount || !s_health_available) {
+  if (metric != HealthMetricStepCount || !s_health_available || !s_health_permitted) {
     return 0;
   }
   return prv_day_total(prv_midnight(s_now));
@@ -208,6 +214,9 @@ HealthValue health_service_sum_averaged(HealthMetric metric, time_t time_start, 
 HealthServiceAccessibilityMask health_service_metric_accessible(HealthMetric metric,
                                                                 time_t time_start,
                                                                 time_t time_end) {
+  if (!s_health_permitted) {
+    return HealthServiceAccessibilityMaskNoPermission;
+  }
   if (metric != HealthMetricStepCount || !s_health_available) {
     return HealthServiceAccessibilityMaskNotAvailable;
   }

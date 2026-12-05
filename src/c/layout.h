@@ -87,6 +87,10 @@
 
 // Lowest point the clock's digits reach; speech bubbles stay below it.
 #define CLOCK_BOTTOM (TIME_Y + TIME_H)
+// While a Timeline Quick View covers the bottom of the screen, the clock moves
+// up this far, pushing the date row off the top, to leave room for the cats.
+// A round screen narrows too quickly at the top for that.
+#define CLOCK_COMPACT_DY PBL_IF_ROUND_ELSE(0, STATUS_H - 2 * PX)
 
 // Cats stand on two lanes of grass; the back lane is drawn first.
 #define LANE_FRONT_Y (PANEL_Y - 2 * PX)

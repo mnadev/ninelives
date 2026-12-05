@@ -27,6 +27,7 @@
 #define PERSIST_KEY_SCHEMA_VERSION 14
 #define PERSIST_KEY_SMART_LEVEL 15
 #define PERSIST_KEY_PREVIOUS_GOAL 16
+#define PERSIST_KEY_ANIMATION 17
 
 typedef enum {
   CAT_BREED_ORANGE = 0,
@@ -57,8 +58,12 @@ typedef struct {
   int32_t step_goal;
   CatBreed cat_breed;
   Difficulty difficulty;
+  // Hours of the day (0-24) the pace is spread over. Start after end means
+  // the hours run past midnight; equal means all day.
   int active_start;
   int active_end;
+  // Off leaves the scene still until a tap.
+  bool animate_every_minute;
 } GameSettings;
 
 typedef struct {
@@ -78,6 +83,9 @@ typedef struct {
   bool is_sleeping;
   bool is_charging;
   bool is_low_battery;
+  // Health can't be read, or has counted nothing for days: tracking is
+  // probably switched off.
+  bool health_off;
   int32_t resurrection_progress;
   int resurrection_goal;
   // +1 or -1 when the smart goal moved since yesterday, 0 otherwise.

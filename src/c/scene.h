@@ -26,5 +26,6 @@ const ScenePalette *scene_palette(SkyPhase phase);
 
 void scene_init(void);
 // Sky with sun or moon, clouds or stars, then hills and grass. `twinkle`
-// flips which stars sparkle.
-void scene_draw(GContext *ctx, const struct tm *now, bool twinkle);
+// flips which stars sparkle. `clock` is the box of the clock's digits, which
+// the sky keeps clear of.
+void scene_draw(GContext *ctx, const struct tm *now, bool twinkle, GRect clock);

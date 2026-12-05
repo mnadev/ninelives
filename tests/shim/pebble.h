@@ -13,6 +13,7 @@
 #define SECONDS_PER_MINUTE 60
 #define SECONDS_PER_HOUR 3600
 #define SECONDS_PER_DAY 86400
+#define MINUTES_PER_DAY 1440
 
 #define PBL_DISPLAY_WIDTH 144
 #define PBL_DISPLAY_HEIGHT 168
@@ -142,4 +143,5 @@ enum {
   MESSAGE_KEY_Difficulty,
   MESSAGE_KEY_ActiveStart,
   MESSAGE_KEY_ActiveEnd,
+  MESSAGE_KEY_Animation,
 };

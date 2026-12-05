@@ -14,6 +14,8 @@ const GameState *demo_state(void);
 const GameSettings *demo_settings(void);
 struct tm demo_now(void);
 BatteryChargeState demo_battery(void);
-bool demo_bubble(void);
+bool demo_connected(void);
+// 0: no speech bubble, 1: the mood word, 2: the steps still to go.
+uint8_t demo_bubble(void);
 
 #endif

@@ -32,6 +32,8 @@ typedef enum {
 } SpriteSlot;
 
 uint8_t sprites_pose_frames(CatPose pose);
+// Width in screen pixels that cat slot `index` is drawn at.
+int sprites_cat_width(int index);
 GBitmap *sprites_cat(int index, CatBreed breed, CatPose pose, uint8_t frame, CatFacing facing);
 GBitmap *sprites_tombstone(void);
 GBitmap *sprites_ghost(uint8_t frame);
