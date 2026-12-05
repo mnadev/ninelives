@@ -613,7 +613,8 @@ static void prv_maybe_request_weather(void) {
   return;
 #endif
   const time_t now = time(NULL);
-  if (!connection_service_peek_pebble_app_connection() || !weather_should_request(now)) {
+  if (!connection_service_peek_pebble_app_connection()
+      || !weather_should_request(now, prv_state()->saving_battery)) {
     return;
   }
   DictionaryIterator *out;
@@ -629,11 +630,12 @@ static void prv_maybe_request_weather(void) {
 static void prv_tick_handler(struct tm *tick_time, TimeUnits units_changed) {
   game_update();
   prv_refresh();
-  // Let the battery rest while you sleep, while it's low, or when playtime is
-  // turned off. A ghost or a cat in a box would otherwise play all night.
+  // Let the battery rest while you sleep, while it's low or being saved, or
+  // when playtime is turned off. A ghost or a cat in a box would otherwise
+  // play all night.
   const GameState *state = prv_state();
-  if (prv_settings()->animate_every_minute && !state->is_low_battery && !state->is_sleeping
-      && state->pet_state != PET_STATE_SLEEPING) {
+  if (prv_settings()->animate_every_minute && !state->is_low_battery && !state->saving_battery
+      && !state->is_sleeping && state->pet_state != PET_STATE_SLEEPING) {
     prv_animate();
   }
   prv_maybe_request_weather();

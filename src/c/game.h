@@ -39,6 +39,7 @@
 #define PERSIST_KEY_NEWS 30
 #define PERSIST_KEY_NEWS_VALUE 31
 #define PERSIST_KEY_NEWS_DAY 32
+#define PERSIST_KEY_BATTERY_SAVER 33
 
 typedef enum {
   CAT_BREED_ORANGE = 0,
@@ -64,6 +65,12 @@ typedef enum {
   NUM_PET_STATES
 } PetState;
 
+typedef enum {
+  BATTERY_SAVER_OFF = 0,
+  BATTERY_SAVER_WHEN_LOW = 1,
+  BATTERY_SAVER_ALWAYS = 2
+} BatterySaver;
+
 // What the days judged at midnight changed, least important first.
 typedef enum {
   GAME_NEWS_NONE = 0,
@@ -88,6 +95,8 @@ typedef struct {
   bool animate_every_minute;
   // On a break no day is judged: cats neither leave nor join.
   bool paused;
+  // Saving battery skips the minute's play and asks for weather less often.
+  BatterySaver battery_saver;
 } GameSettings;
 
 typedef struct {
@@ -119,6 +128,8 @@ typedef struct {
   int streak;
   // A break is on: the cats rest and today isn't judged.
   bool on_break;
+  // The battery saver is on, by setting or because the battery runs low.
+  bool saving_battery;
   // What changed overnight, until it's read: with the streak for STREAK, and
   // how many cats left for LOST.
   GameNews news;

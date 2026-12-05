@@ -82,13 +82,13 @@
 **Files:** Modify `src/c/game.h`, `src/c/game.c`, `src/c/weather.c`, `src/c/weather.h`, `src/c/main.c`, `src/pkjs/config.js`, `package.json`; tests `tests/test_game.c`, `tests/test_weather.c`.
 
 **Interfaces:**
-- Produces: `typedef enum { BATTERY_SAVER_OFF, BATTERY_SAVER_WHEN_LOW, BATTERY_SAVER_ALWAYS } BatterySaver;`, `GameSettings.battery_saver`, `GameState.saving_battery`, `void weather_set_saving(bool saving);`, key 33, message key `BatterySaver`.
+- Produces: `typedef enum { BATTERY_SAVER_OFF, BATTERY_SAVER_WHEN_LOW, BATTERY_SAVER_ALWAYS } BatterySaver;`, `GameSettings.battery_saver`, `GameState.saving_battery`, `bool weather_should_request(time_t now, bool saving)` (the saver's state passed on each ask), key 33, message key `BatterySaver`.
 
-- [ ] Failing tests: `test_saver_follows_the_setting_and_battery` (off → never; when low → at 20% unplugged only; always → always), `test_saver_defaults_to_when_low`, `test_saving_asks_for_weather_every_two_hours` (refresh at 2 h, retry at 30 min).
-- [ ] Run — fail. Implement. Run — green.
-- [ ] `main.c`: minute animation also needs `!saving_battery`; call `weather_set_saving()` before asking. Settings page select in the Cats section after Playtime.
-- [ ] Builds clean; on basalt `pebble emu-battery --percent 20` and check the minute animation stops.
-- [ ] Commit "Save battery when it runs low: no minute play, weather every two hours." and push.
+- [x] Failing tests: `test_saver_follows_the_setting_and_battery` (off → never; when low → at 20% unplugged only; always → always), `test_saver_defaults_to_when_low`, `test_saving_asks_every_two_hours_retrying_every_thirty` (refresh at 2 h, retry at 30 min).
+- [x] Run — fail. Implement. Run — green.
+- [x] `main.c`: minute animation also needs `!saving_battery`; pass it to `weather_should_request()`. Settings page select in the Cats section after Playtime.
+- [x] Builds clean; on basalt `pebble emu-battery --percent 20` and check the minute animation stops.
+- [x] Commit "Save battery when it runs low: no minute play, weather every two hours." and push.
 
 ### Task 5: Heart rate
 

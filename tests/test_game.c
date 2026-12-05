@@ -936,7 +936,51 @@ static void test_no_news_on_the_first_run(void) {
   CHECK_EQ(game_get_state()->news, GAME_NEWS_NONE);
 }
 
+// --- Battery saver ----------------------------------------------------------
+
+static void prv_set_saver(const char *value) {
+  DictionaryIterator iter;
+  shim_dict_reset(&iter);
+  shim_dict_add_cstring(&iter, MESSAGE_KEY_BatterySaver, value);
+  CHECK(game_on_settings_received(&iter));
+}
+
+static void test_saver_follows_the_setting_and_battery(void) {
+  shim_set_battery(50, false, false);
+  game_init();
+  CHECK(!game_get_state()->saving_battery);
+
+  // When low: at 20% or less, unless it's charging.
+  shim_set_battery(20, false, false);
+  game_update();
+  CHECK(game_get_state()->saving_battery);
+  shim_set_battery(20, true, true);
+  game_update();
+  CHECK(!game_get_state()->saving_battery);
+
+  prv_set_saver("0");
+  shim_set_battery(10, false, false);
+  game_update();
+  CHECK(!game_get_state()->saving_battery);
+
+  prv_set_saver("2");
+  shim_set_battery(90, false, false);
+  game_update();
+  CHECK(game_get_state()->saving_battery);
+}
+
+static void test_saver_defaults_to_when_low(void) {
+  game_init();
+  CHECK_EQ(game_get_settings()->battery_saver, BATTERY_SAVER_WHEN_LOW);
+
+  persist_write_int(PERSIST_KEY_BATTERY_SAVER, 7);
+  game_init();
+  CHECK_EQ(game_get_settings()->battery_saver, BATTERY_SAVER_WHEN_LOW);
+}
+
 static const TestCase TESTS[] = {
+  TEST_CASE(test_saver_follows_the_setting_and_battery),
+  TEST_CASE(test_saver_defaults_to_when_low),
   TEST_CASE(test_losing_a_cat_overnight_is_news),
   TEST_CASE(test_losing_two_cats_while_away_says_how_many),
   TEST_CASE(test_losing_the_last_cat_is_news),

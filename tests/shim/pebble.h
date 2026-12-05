@@ -173,4 +173,5 @@ enum {
   MESSAGE_KEY_WeatherOn,
   MESSAGE_KEY_TempUnit,
   MESSAGE_KEY_Paused,
+  MESSAGE_KEY_BatterySaver,
 };

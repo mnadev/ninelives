@@ -27,6 +27,9 @@
 // silent days before an empty today suggest it's off.
 #define QUIET_DAYS 2
 
+// The battery saver's "when low": this much charge or less, unplugged.
+#define SAVER_LOW_PERCENT 20
+
 static GameSettings s_settings;
 static GameState s_state;
 static int s_current_day = -1;
@@ -65,6 +68,9 @@ static void prv_sanitize_settings(GameSettings *settings) {
     settings->active_start = DEFAULT_ACTIVE_START;
     settings->active_end = DEFAULT_ACTIVE_END;
   }
+  if ((unsigned)settings->battery_saver > BATTERY_SAVER_ALWAYS) {
+    settings->battery_saver = BATTERY_SAVER_WHEN_LOW;
+  }
 }
 
 static void prv_load_settings(void) {
@@ -76,6 +82,8 @@ static void prv_load_settings(void) {
     .active_end = prv_read_int_or(PERSIST_KEY_ACTIVE_END, DEFAULT_ACTIVE_END),
     .animate_every_minute = prv_read_int_or(PERSIST_KEY_ANIMATION, 1) != 0,
     .paused = prv_read_int_or(PERSIST_KEY_PAUSED, 0) != 0,
+    .battery_saver = (BatterySaver)prv_read_int_or(PERSIST_KEY_BATTERY_SAVER,
+                                                   BATTERY_SAVER_WHEN_LOW),
   };
   prv_sanitize_settings(&s_settings);
 }
@@ -88,6 +96,7 @@ static void prv_save_settings(void) {
   persist_write_int(PERSIST_KEY_ACTIVE_END, s_settings.active_end);
   persist_write_int(PERSIST_KEY_ANIMATION, s_settings.animate_every_minute);
   persist_write_int(PERSIST_KEY_PAUSED, s_settings.paused);
+  persist_write_int(PERSIST_KEY_BATTERY_SAVER, s_settings.battery_saver);
 }
 
 // Data written by 1.x can hold garbage settings and a goal cached at 30x the
@@ -585,6 +594,10 @@ void game_update(void) {
   s_state.is_charging = battery.is_plugged || battery.is_charging;
   // Older watches report charge in 10% steps, so "below 10" would mean empty.
   s_state.is_low_battery = battery.charge_percent <= LOW_BATTERY_THRESHOLD;
+  s_state.saving_battery = s_settings.battery_saver == BATTERY_SAVER_ALWAYS
+                           || (s_settings.battery_saver == BATTERY_SAVER_WHEN_LOW
+                               && !s_state.is_charging
+                               && battery.charge_percent <= SAVER_LOW_PERCENT);
 
   // On a break no cat comes back or joins.
   s_state.on_break = s_settings.paused;
@@ -680,6 +693,10 @@ bool game_on_settings_received(DictionaryIterator *iter) {
   }
   if (message_int(iter, MESSAGE_KEY_Paused, &value)) {
     next.paused = value != 0;
+    found = true;
+  }
+  if (message_int(iter, MESSAGE_KEY_BatterySaver, &value)) {
+    next.battery_saver = (BatterySaver)value;
     found = true;
   }
   // Weather updates arrive every half hour; saving settings and redoing

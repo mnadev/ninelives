@@ -117,6 +117,20 @@ module.exports = [
           { value: '1', label: 'Every minute' },
           { value: '0', label: 'Only when I flick my wrist' }
         ]
+      },
+      {
+        type: 'select',
+        messageKey: 'BatterySaver',
+        defaultValue: '1',
+        label: 'Battery saver',
+        description: 'While it saves battery, your cats skip their play every minute (a flick '
+          + 'still wakes them) and the weather is checked every 2 hours instead of every 30 '
+          + 'minutes.',
+        options: [
+          { value: '1', label: 'When the battery is low (20% or less)' },
+          { value: '2', label: 'Always' },
+          { value: '0', label: 'Off' }
+        ]
       }
     ]
   },

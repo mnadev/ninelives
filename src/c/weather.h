@@ -48,6 +48,7 @@ void weather_init(void);
 // message, and ignores everything else.
 void weather_on_message(DictionaryIterator *iter);
 WeatherNow weather_now(time_t now);
-// Whether to ask the phone for fresh weather now.
-bool weather_should_request(time_t now);
+// Whether to ask the phone for fresh weather now; less often while `saving`
+// battery.
+bool weather_should_request(time_t now, bool saving);
 void weather_note_request(time_t now);

@@ -104,7 +104,7 @@ static void test_missing_sun_times_keep_the_weather(void) {
 static void test_update_from_the_future_is_not_current(void) {
   prv_rainy_noon();
   CHECK(!weather_now(prv_day() + 11 * H).current);
-  CHECK(weather_should_request(prv_day() + 11 * H));
+  CHECK(weather_should_request(prv_day() + 11 * H, false));
 }
 
 static void test_sun_times_are_dropped_after_a_time_zone_change(void) {
@@ -164,22 +164,34 @@ static void test_weather_off_hides_everything_and_stops_requests(void) {
   const WeatherNow w = weather_now(prv_day() + 12 * H + 1 * M);
   CHECK(!w.current);
   CHECK(!w.has_sun);
-  CHECK(!weather_should_request(prv_day() + 13 * H));
+  CHECK(!weather_should_request(prv_day() + 13 * H, false));
 }
 
 static void test_first_request_goes_out_at_once(void) {
   shim_set_now(prv_day(), 12, 0, 0);
   weather_init();
-  CHECK(weather_should_request(prv_day() + 12 * H));
+  CHECK(weather_should_request(prv_day() + 12 * H, false));
 }
 
 static void test_requests_every_thirty_minutes_retrying_every_ten(void) {
   prv_rainy_noon();
-  CHECK(!weather_should_request(prv_day() + 12 * H + 29 * M));
-  CHECK(weather_should_request(prv_day() + 12 * H + 30 * M));
+  CHECK(!weather_should_request(prv_day() + 12 * H + 29 * M, false));
+  CHECK(weather_should_request(prv_day() + 12 * H + 30 * M, false));
   weather_note_request(prv_day() + 12 * H + 30 * M);
-  CHECK(!weather_should_request(prv_day() + 12 * H + 35 * M));
-  CHECK(weather_should_request(prv_day() + 12 * H + 40 * M));
+  CHECK(!weather_should_request(prv_day() + 12 * H + 35 * M, false));
+  CHECK(weather_should_request(prv_day() + 12 * H + 40 * M, false));
+}
+
+// Saving battery, the watch asks every two hours and retries after thirty
+// minutes.
+static void test_saving_asks_every_two_hours_retrying_every_thirty(void) {
+  prv_rainy_noon();
+  CHECK(!weather_should_request(prv_day() + 12 * H + 30 * M, true));
+  CHECK(!weather_should_request(prv_day() + 13 * H + 59 * M, true));
+  CHECK(weather_should_request(prv_day() + 14 * H, true));
+  weather_note_request(prv_day() + 14 * H);
+  CHECK(!weather_should_request(prv_day() + 14 * H + 29 * M, true));
+  CHECK(weather_should_request(prv_day() + 14 * H + 30 * M, true));
 }
 
 // Even with fresh data and a request a minute ago.
@@ -188,9 +200,9 @@ static void test_turning_weather_back_on_asks_at_once(void) {
   weather_note_request(prv_day() + 12 * H);
   prv_send_setting(MESSAGE_KEY_WeatherOn, 0);
   prv_send_setting(MESSAGE_KEY_WeatherOn, 1);
-  CHECK(weather_should_request(prv_day() + 12 * H + 1 * M));
+  CHECK(weather_should_request(prv_day() + 12 * H + 1 * M, false));
   weather_note_request(prv_day() + 12 * H + 1 * M);
-  CHECK(!weather_should_request(prv_day() + 12 * H + 2 * M));
+  CHECK(!weather_should_request(prv_day() + 12 * H + 2 * M, false));
 }
 
 static void test_weather_survives_a_restart(void) {
@@ -217,6 +229,7 @@ static const TestCase TESTS[] = {
   TEST_CASE(test_weather_off_hides_everything_and_stops_requests),
   TEST_CASE(test_first_request_goes_out_at_once),
   TEST_CASE(test_requests_every_thirty_minutes_retrying_every_ten),
+  TEST_CASE(test_saving_asks_every_two_hours_retrying_every_thirty),
   TEST_CASE(test_turning_weather_back_on_asks_at_once),
   TEST_CASE(test_weather_survives_a_restart),
 };

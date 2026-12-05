@@ -3,10 +3,13 @@
 
 // An update shows for CURRENT_FOR_S. The phone is asked again once it's
 // REFRESH_AFTER_S old, and an ask that got no answer is retried after
-// RETRY_AFTER_S.
+// RETRY_AFTER_S; while saving battery, after the SAVING_ times, which still
+// leave time for a retry before the weather goes stale.
 #define CURRENT_FOR_S (3 * SECONDS_PER_HOUR)
 #define REFRESH_AFTER_S (30 * SECONDS_PER_MINUTE)
 #define RETRY_AFTER_S (10 * SECONDS_PER_MINUTE)
+#define SAVING_REFRESH_AFTER_S (2 * SECONDS_PER_HOUR)
+#define SAVING_RETRY_AFTER_S (30 * SECONDS_PER_MINUTE)
 // No place on Earth is hotter or colder than 100°C, in tenths: past that the
 // message is garbled.
 #define TENTHS_LIMIT 1000
@@ -136,19 +139,20 @@ WeatherNow weather_now(time_t now) {
   return result;
 }
 
-bool weather_should_request(time_t now) {
+bool weather_should_request(time_t now, bool saving) {
   if (!s_on) {
     return false;
   }
   if (s_request_now) {
     return true;
   }
-  if (s_requested && now - s_last_request < RETRY_AFTER_S) {
+  if (s_requested && now - s_last_request < (saving ? SAVING_RETRY_AFTER_S : RETRY_AFTER_S)) {
     return false;
   }
   // An update from the future means the clock moved back; it's stale too.
   const time_t age = now - s_arrived;
-  return !s_have_update || age < 0 || age >= REFRESH_AFTER_S;
+  return !s_have_update || age < 0
+         || age >= (saving ? SAVING_REFRESH_AFTER_S : REFRESH_AFTER_S);
 }
 
 void weather_note_request(time_t now) {

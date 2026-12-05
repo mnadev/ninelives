@@ -38,7 +38,8 @@
       "Sunset",
       "WeatherOn",
       "TempUnit",
-      "Paused"
+      "Paused",
+      "BatterySaver"
     ],
     "resources": {
       "media": [
