@@ -804,6 +804,29 @@ static void test_break_days_leave_the_smart_goal_alone(void) {
   CHECK_EQ(game_get_state()->step_goal, 7200);
 }
 
+// Two sick spells with days off the wrist between them: starting the second
+// break mustn't let the first one's short walks back into the goal.
+static void test_earlier_breaks_stay_out_of_the_smart_goal(void) {
+  const time_t monday = shim_day(2026, 6, 15);
+  for (int i = 1; i <= 28; i++) {
+    const bool on_break = i <= 7 || (i >= 14 && i <= 21);
+    shim_set_day_steps(monday - i * SECONDS_PER_DAY, on_break ? 3000 : (i >= 22 ? 8000 : 0));
+  }
+  shim_set_now(monday - 21 * SECONDS_PER_DAY, 9, 0, 0);
+  game_init();
+  prv_set_break(true);
+  shim_set_now(monday - 13 * SECONDS_PER_DAY, 9, 0, 0);
+  game_init();
+  prv_set_break(false);
+  shim_set_now(monday - 7 * SECONDS_PER_DAY, 9, 0, 0);
+  game_init();
+  prv_set_break(true);
+  shim_set_now(monday, 9, 0, 0);
+  game_init();
+  prv_set_break(false);
+  CHECK_EQ(game_get_state()->step_goal, 7200);
+}
+
 // The watch off the wrist all day, or Health switched off.
 static void test_empty_day_costs_no_cat(void) {
   const time_t monday = shim_day(2026, 6, 15);
@@ -906,10 +929,60 @@ static void test_seven_day_streak_is_news(void) {
   CHECK_EQ(game_get_state()->news_value, 7);
 }
 
+static void test_thirty_day_streak_is_news(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_CAT_COUNT, 3);
+  persist_write_int(PERSIST_KEY_STREAK, 29);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+
+  shim_set_day_steps(day[0], 9000);
+  shim_set_now(day[1], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_STREAK);
+  CHECK_EQ(game_get_state()->news_value, 30);
+}
+
+static void test_streak_between_milestones_is_quiet(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_CAT_COUNT, 3);
+  persist_write_int(PERSIST_KEY_STREAK, 7);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+
+  shim_set_day_steps(day[0], 9000);
+  shim_set_now(day[1], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->streak, 8);
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_NONE);
+}
+
+// The most important change is the news: a cat joining outranks the run
+// reaching a milestone the same night.
+static void test_new_cat_outranks_a_milestone(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_CAT_COUNT, 2);
+  persist_write_int(PERSIST_KEY_STREAK, 6);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+
+  shim_set_day_steps(day[0], 9000);
+  shim_set_now(day[1], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->streak, 7);
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_JOINED);
+}
+
 static void test_reading_the_news_clears_it(void) {
   test_losing_a_cat_overnight_is_news();
   game_read_news();
   CHECK_EQ(game_get_state()->news, GAME_NEWS_NONE);
+  CHECK(!persist_exists(PERSIST_KEY_NEWS));
+  CHECK(!persist_exists(PERSIST_KEY_NEWS_VALUE));
+  CHECK(!persist_exists(PERSIST_KEY_NEWS_DAY));
 
   game_init();
   CHECK_EQ(game_get_state()->news, GAME_NEWS_NONE);
@@ -1036,6 +1109,9 @@ static const TestCase TESTS[] = {
   TEST_CASE(test_cat_joining_overnight_is_news),
   TEST_CASE(test_cat_coming_back_overnight_is_news),
   TEST_CASE(test_seven_day_streak_is_news),
+  TEST_CASE(test_thirty_day_streak_is_news),
+  TEST_CASE(test_streak_between_milestones_is_quiet),
+  TEST_CASE(test_new_cat_outranks_a_milestone),
   TEST_CASE(test_reading_the_news_clears_it),
   TEST_CASE(test_news_survives_a_restart),
   TEST_CASE(test_quiet_night_clears_old_news),
@@ -1049,6 +1125,7 @@ static const TestCase TESTS[] = {
   TEST_CASE(test_other_messages_leave_a_break_alone),
   TEST_CASE(test_cats_rest_on_a_break),
   TEST_CASE(test_break_days_leave_the_smart_goal_alone),
+  TEST_CASE(test_earlier_breaks_stay_out_of_the_smart_goal),
   TEST_CASE(test_empty_day_costs_no_cat),
   TEST_CASE(test_hit_days_build_a_streak),
   TEST_CASE(test_missed_day_ends_the_streak),

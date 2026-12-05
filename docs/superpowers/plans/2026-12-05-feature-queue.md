@@ -16,7 +16,7 @@
 - No extra animation time; no animation while asleep, on low battery, with Playtime off, or while the battery saver is on.
 - Nothing new covers the clock digits, the temperature or a cat; date-row items that don't fit are left out.
 - New `messageKeys` go after `TempUnit`: `Paused` 10013, `BatterySaver` 10014, `HeartRate` 10015.
-- New persist keys: STREAK 26, PAUSED 27, PAUSE_FROM 28, PAUSE_THROUGH 29, NEWS 30, NEWS_VALUE 31, NEWS_DAY 32, BATTERY_SAVER 33, HEART_RATE 34.
+- New persist keys: STREAK 26, PAUSED 27, PAUSE_FROM 28, PAUSE_THROUGH 29, NEWS 30, NEWS_VALUE 31, NEWS_DAY 32, BATTERY_SAVER 33, HEART_RATE 34, and the two breaks before the last in PAUSE_FROM_2/PAUSE_THROUGH_2 35-36, PAUSE_FROM_3/PAUSE_THROUGH_3 37-38.
 - Copy, verbatim: "ON A BREAK", "resting", "bye!" (the ghost), "a cat left" ("N cats left" for more), "I'm back!", "new cat!", "N days!" (milestones 7, 30, 100, 365; after a tap, any streak ≥ 2).
 - Battery counts as low for the saver at ≤ 20% while not charging; saver weather: refresh 2 h, retry 30 min. Heart rate is fresh for 15 minutes.
 - Each feature is committed and pushed (`git push origin main`) when its task is done.
@@ -111,3 +111,14 @@
 - [x] `layout.h` gabbro block (round, PX 3, LECO 42 clock, Gothic 18/24 text) ahead of emery's, whose height test would catch gabbro; `FAR_CATS` in both 3x blocks, which `sprites.c` uses instead of `PBL_PLATFORM_EMERY`.
 - [x] Builds clean for all six platforms; every demo scene and Quick View on the gabbro emulator: nothing clipped by the circle, nothing over the clock (under gabbro's tall Quick View the cats step out; on every watch a ghost pushed behind the digits stays out of sight).
 - [x] CLAUDE.md lists gabbro. Commit "Run on Pebble Round 2." and push.
+
+### Review follow-ups
+
+The final review (5fe609e..151ca99) found one Important issue and four Minor ones.
+
+- [x] Important: only the latest break was remembered, so starting a second break let the first one's days back into the smart goal's history. The last three breaks are kept now (keys 35-38); `test_earlier_breaks_stay_out_of_the_smart_goal` failed first (goal 2700, expected 7200).
+- [x] Minor: clearing the news left `NEWS_VALUE` and `NEWS_DAY` behind; all three go together now, and only when there's news stored. `test_reading_the_news_clears_it` checks the keys.
+- [x] Minor: milestone news keeps the overnight number even after today's goal adds one to the flame; kept as is and written into the spec.
+- [x] Minor: news tests for the 30-day milestone, a quiet night between milestones, and a new cat outranking a milestone.
+- [x] Declined: a host test for the date row's fit-or-skip. `hud.c` is drawing code outside the host tests; the cases were checked in screenshots on every platform (demo scenes 33, 34, 40, 41).
+- [x] From the review's notes: under Pebble Round 2's Quick View the news is hidden, and a flick there used to read it unseen; a flick now only reads news that was on screen (checked on the gabbro emulator).

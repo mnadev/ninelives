@@ -52,7 +52,8 @@ night today, because Health reports such days as 0 steps.
   switching it off in the morning still covers yesterday, and today counts
   again, so what the face shows all day matches what midnight decides.
 - Days on a break are left out of the smart goal's history, so a sick week
-  doesn't lower the goal afterwards.
+  doesn't lower the goal afterwards. The last three breaks are remembered for
+  this, which covers the goal's four weeks of history in practice.
 - During a break the cats sit contentedly (never distressed) and the panel's
   second row reads "ON A BREAK" instead of the bar; the tap bubble says
   "resting".
@@ -61,7 +62,8 @@ night today, because Health reports such days as 0 steps.
   off). It still ends a streak.
 - Data: message key `Paused` (10013); `PERSIST_KEY_PAUSED 27`,
   `PERSIST_KEY_PAUSE_FROM 28`, `PERSIST_KEY_PAUSE_THROUGH 29` (day keys; day keys
-  are ordered, so "from ≤ day ≤ through" works across a new year).
+  are ordered, so "from ≤ day ≤ through" works across a new year), and the two
+  breaks before it in 35-38.
 - Tests: a day on a break keeps the cats, a break switched off this morning
   still covers yesterday and lets today count, a break switched on tonight
   covers today, a break freezes the streak (also across a long absence and the
@@ -83,8 +85,12 @@ is simply gone with no explanation.
   (revived while you weren't looking), "new cat!" (joined while you weren't
   looking), and a streak milestone ("7 days!", "30 days!", "100 days!",
   "365 days!") when nothing else changed.
-- A flick clears it and shows the usual bubble. The next midnight replaces it,
-  or clears it if nothing happened.
+- A flick clears it and shows the usual bubble, but only if the news was on
+  screen: under Pebble Round 2's Quick View it's hidden, and a flick there
+  leaves it for later. The next midnight replaces it, or clears it if nothing
+  happened.
+- Milestone news keeps the number the run reached overnight, even after
+  today's goal adds one to the flame beside the date.
 - Data: `PERSIST_KEY_NEWS 30` (kind), `PERSIST_KEY_NEWS_VALUE 31` (the streak),
   `PERSIST_KEY_NEWS_DAY 32`.
 - Tests: losing a cat overnight makes "a cat left" news (with the count after

@@ -41,10 +41,19 @@ static bool s_quiet_history;
 static int s_quiet_history_day = -1;
 // Days in a row the goal was reached, up to the last day judged.
 static int s_streak;
-// The day keys of the last break's first day and of the day before it was
-// switched off; -1 for none, and the second while it's still on.
-static int s_break_from = -1;
-static int s_break_through = -1;
+// The last few breaks, newest first: the day keys of each one's first day and
+// of the day before it was switched off; -1 for none, and the newest one's
+// second while it's still on. Older breaks only keep their days out of the
+// smart goal's history.
+#define BREAKS_KEPT 3
+static const uint32_t BREAK_FROM_KEYS[BREAKS_KEPT] = {
+  PERSIST_KEY_PAUSE_FROM, PERSIST_KEY_PAUSE_FROM_2, PERSIST_KEY_PAUSE_FROM_3,
+};
+static const uint32_t BREAK_THROUGH_KEYS[BREAKS_KEPT] = {
+  PERSIST_KEY_PAUSE_THROUGH, PERSIST_KEY_PAUSE_THROUGH_2, PERSIST_KEY_PAUSE_THROUGH_3,
+};
+static int s_break_from[BREAKS_KEPT];
+static int s_break_through[BREAKS_KEPT];
 
 // --- Settings ---------------------------------------------------------------
 
@@ -142,26 +151,38 @@ int game_get_day_number(void) {
 // before it was switched off, so it spares the day it starts and leaves the
 // day it ends to count.
 static bool prv_on_break(int day) {
-  if (s_break_from < 0 || day < s_break_from) {
-    return false;
+  for (int i = 0; i < BREAKS_KEPT; i++) {
+    const bool still_on = i == 0 && s_settings.paused;
+    if (s_break_from[i] >= 0 && day >= s_break_from[i]
+        && (still_on || day <= s_break_through[i])) {
+      return true;
+    }
   }
-  return s_settings.paused || day <= s_break_through;
+  return false;
 }
 
 // Switched on again before the last break's days were all judged, a break
-// carries that one on so they stay covered.
+// carries that one on so they stay covered. Otherwise the last one moves down
+// the list, unless it covered no day at all.
 static void prv_switch_break(bool on) {
   if (on) {
-    if (s_break_from < 0
-        || s_break_through < prv_read_int_or(PERSIST_KEY_LAST_EVAL_DAY, -1)) {
-      s_break_from = game_get_day_number();
+    if (s_break_from[0] < 0
+        || s_break_through[0] < prv_read_int_or(PERSIST_KEY_LAST_EVAL_DAY, -1)) {
+      if (s_break_from[0] >= 0 && s_break_from[0] <= s_break_through[0]) {
+        for (int i = BREAKS_KEPT - 1; i > 0; i--) {
+          s_break_from[i] = s_break_from[i - 1];
+          s_break_through[i] = s_break_through[i - 1];
+        }
+      }
+      s_break_from[0] = game_get_day_number();
     }
-    s_break_through = -1;
-    persist_write_int(PERSIST_KEY_PAUSE_FROM, s_break_from);
-    persist_delete(PERSIST_KEY_PAUSE_THROUGH);
+    s_break_through[0] = -1;
   } else {
-    s_break_through = prv_day_key(prv_shift_midnight(time_start_of_today(), -1));
-    persist_write_int(PERSIST_KEY_PAUSE_THROUGH, s_break_through);
+    s_break_through[0] = prv_day_key(prv_shift_midnight(time_start_of_today(), -1));
+  }
+  for (int i = 0; i < BREAKS_KEPT; i++) {
+    persist_write_int(BREAK_FROM_KEYS[i], s_break_from[i]);
+    persist_write_int(BREAK_THROUGH_KEYS[i], s_break_through[i]);
   }
 }
 
@@ -344,7 +365,12 @@ static void prv_set_news(GameNews news, int value) {
   s_state.news = news;
   s_state.news_value = value;
   if (news == GAME_NEWS_NONE) {
-    persist_delete(PERSIST_KEY_NEWS);
+    // The three are written together, so they go together.
+    if (persist_exists(PERSIST_KEY_NEWS)) {
+      persist_delete(PERSIST_KEY_NEWS);
+      persist_delete(PERSIST_KEY_NEWS_VALUE);
+      persist_delete(PERSIST_KEY_NEWS_DAY);
+    }
     return;
   }
   persist_write_int(PERSIST_KEY_NEWS, news);
@@ -655,8 +681,10 @@ void game_init(void) {
   if (s_streak < 0) {
     s_streak = 0;
   }
-  s_break_from = prv_read_int_or(PERSIST_KEY_PAUSE_FROM, -1);
-  s_break_through = prv_read_int_or(PERSIST_KEY_PAUSE_THROUGH, -1);
+  for (int i = 0; i < BREAKS_KEPT; i++) {
+    s_break_from[i] = prv_read_int_or(BREAK_FROM_KEYS[i], -1);
+    s_break_through[i] = prv_read_int_or(BREAK_THROUGH_KEYS[i], -1);
+  }
 
   int cats = 1;
   if (persist_exists(PERSIST_KEY_CAT_COUNT)) {

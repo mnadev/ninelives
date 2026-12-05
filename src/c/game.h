@@ -41,6 +41,12 @@
 #define PERSIST_KEY_NEWS_DAY 32
 #define PERSIST_KEY_BATTERY_SAVER 33
 #define PERSIST_KEY_HEART_RATE 34
+// The two breaks before the last, kept so their days stay out of the smart
+// goal's history.
+#define PERSIST_KEY_PAUSE_FROM_2 35
+#define PERSIST_KEY_PAUSE_THROUGH_2 36
+#define PERSIST_KEY_PAUSE_FROM_3 37
+#define PERSIST_KEY_PAUSE_THROUGH_3 38
 
 typedef enum {
   CAT_BREED_ORANGE = 0,

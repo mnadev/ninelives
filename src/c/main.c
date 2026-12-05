@@ -44,6 +44,9 @@ static bool s_connected = true;
 // How far a Timeline Quick View has pushed the scene and the clock up.
 static int16_t s_scene_shift;
 static int16_t s_clock_shift;
+// Whether the last redraw showed the overnight news: a flick only reads news
+// that could be seen, not news a Quick View was hiding.
+static bool s_news_on_screen;
 
 // A tap makes every cat hop.
 static const int8_t HOP_OFFSETS[] = { -3 * PX, -5 * PX, -4 * PX, -2 * PX };
@@ -539,6 +542,7 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
   }
 
   hud_draw_panel(ctx, state);
+  s_news_on_screen = false;
   if (!cats_shown) {
     return;
   }
@@ -551,6 +555,7 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
   char info[24];
   const int phase = prv_bubble_phase();
   const char *text = prv_news_text(state, info, sizeof(info));
+  s_news_on_screen = text && !phase;
   if (phase) {
     text = phase == 2 && prv_bubble_info(state, info, sizeof(info))
            ? info : prv_bubble_text(state);
@@ -695,7 +700,9 @@ static void prv_tap_handler(AccelAxisType axis, int32_t direction) {
   prv_refresh();
   return;
 #endif
-  game_read_news();
+  if (s_news_on_screen) {
+    game_read_news();
+  }
   s_hop_frame = 0;
   s_bubble_frames_left = BUBBLE_FRAMES;
   prv_animate();
