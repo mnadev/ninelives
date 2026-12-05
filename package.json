@@ -39,7 +39,8 @@
       "WeatherOn",
       "TempUnit",
       "Paused",
-      "BatterySaver"
+      "BatterySaver",
+      "HeartRate"
     ],
     "resources": {
       "media": [

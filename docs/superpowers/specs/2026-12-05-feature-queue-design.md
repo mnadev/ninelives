@@ -118,11 +118,14 @@ glance at while walking.
   left out. Same fit-or-skip rule as the streak; the heart wins over the streak
   when only one fits.
 - A "Heart rate" setting: Show (default) / Hide.
-- The face never asks for more frequent readings (that costs battery).
-- Data: message key `HeartRate` (10015); `PERSIST_KEY_HEART_RATE 34`; a new
-  `src/c/heart.c` decides what to show.
-- Tests (`tests/test_heart.c`): shows a fresh reading, hides a stale one, hides
-  without the sensor or with the setting off.
+- The face never asks for more frequent readings (that costs battery), and
+  doesn't redraw for every reading either: the minute tick picks up the latest.
+- Data: message key `HeartRate` (10015); `PERSIST_KEY_HEART_RATE 34`.
+  `game.c` reads Health's `HealthMetricHeartRateBPM`, which the SDK documents
+  as a filtered value at most 15 minutes old, so the face keeps no timing of
+  its own.
+- Tests (`tests/test_game.c`): shows a recent reading, hides when Health has
+  none, hides without the sensor, without permission or with the setting off.
 
 ## 6. Pebble Round 2 (gabbro)
 

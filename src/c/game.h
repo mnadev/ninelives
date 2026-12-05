@@ -40,6 +40,7 @@
 #define PERSIST_KEY_NEWS_VALUE 31
 #define PERSIST_KEY_NEWS_DAY 32
 #define PERSIST_KEY_BATTERY_SAVER 33
+#define PERSIST_KEY_HEART_RATE 34
 
 typedef enum {
   CAT_BREED_ORANGE = 0,
@@ -97,6 +98,8 @@ typedef struct {
   bool paused;
   // Saving battery skips the minute's play and asks for weather less often.
   BatterySaver battery_saver;
+  // The heart rate beside the date, on watches that measure it.
+  bool show_heart_rate;
 } GameSettings;
 
 typedef struct {
@@ -130,6 +133,8 @@ typedef struct {
   bool on_break;
   // The battery saver is on, by setting or because the battery runs low.
   bool saving_battery;
+  // Beats per minute from the last 15 minutes, or 0 for none to show.
+  int heart_rate;
   // What changed overnight, until it's read: with the streak for STREAK, and
   // how many cats left for LOST.
   GameNews news;

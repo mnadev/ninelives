@@ -84,6 +84,7 @@ static void prv_load_settings(void) {
     .paused = prv_read_int_or(PERSIST_KEY_PAUSED, 0) != 0,
     .battery_saver = (BatterySaver)prv_read_int_or(PERSIST_KEY_BATTERY_SAVER,
                                                    BATTERY_SAVER_WHEN_LOW),
+    .show_heart_rate = prv_read_int_or(PERSIST_KEY_HEART_RATE, 1) != 0,
   };
   prv_sanitize_settings(&s_settings);
 }
@@ -97,6 +98,7 @@ static void prv_save_settings(void) {
   persist_write_int(PERSIST_KEY_ANIMATION, s_settings.animate_every_minute);
   persist_write_int(PERSIST_KEY_PAUSED, s_settings.paused);
   persist_write_int(PERSIST_KEY_BATTERY_SAVER, s_settings.battery_saver);
+  persist_write_int(PERSIST_KEY_HEART_RATE, s_settings.show_heart_rate);
 }
 
 // Data written by 1.x can hold garbage settings and a goal cached at 30x the
@@ -558,6 +560,19 @@ static bool prv_health_seems_off(void) {
   return s_quiet_history;
 }
 
+// Health's filtered heart rate, which it keeps for at most 15 minutes; 0
+// without one (no sensor, off the wrist, or not allowed). Reading it never
+// asks the sensor for more.
+static int prv_heart_rate(void) {
+  const time_t now = time(NULL);
+  if (!(health_service_metric_accessible(HealthMetricHeartRateBPM, now, now)
+        & HealthServiceAccessibilityMaskAvailable)) {
+    return 0;
+  }
+  const HealthValue bpm = health_service_peek_current_value(HealthMetricHeartRateBPM);
+  return bpm > 0 && bpm < 256 ? (int)bpm : 0;
+}
+
 static bool prv_crossed(int32_t before, int32_t after, int32_t line) {
   return before < line && after >= line;
 }
@@ -598,6 +613,7 @@ void game_update(void) {
                            || (s_settings.battery_saver == BATTERY_SAVER_WHEN_LOW
                                && !s_state.is_charging
                                && battery.charge_percent <= SAVER_LOW_PERCENT);
+  s_state.heart_rate = s_settings.show_heart_rate ? prv_heart_rate() : 0;
 
   // On a break no cat comes back or joins.
   s_state.on_break = s_settings.paused;
@@ -697,6 +713,10 @@ bool game_on_settings_received(DictionaryIterator *iter) {
   }
   if (message_int(iter, MESSAGE_KEY_BatterySaver, &value)) {
     next.battery_saver = (BatterySaver)value;
+    found = true;
+  }
+  if (message_int(iter, MESSAGE_KEY_HeartRate, &value)) {
+    next.show_heart_rate = value != 0;
     found = true;
   }
   // Weather updates arrive every half hour; saving settings and redoing

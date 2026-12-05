@@ -978,7 +978,56 @@ static void test_saver_defaults_to_when_low(void) {
   CHECK_EQ(game_get_settings()->battery_saver, BATTERY_SAVER_WHEN_LOW);
 }
 
+// --- Heart rate -------------------------------------------------------------
+
+static void test_heart_rate_shows_a_recent_reading(void) {
+  shim_set_heart_rate(72, true);
+  game_init();
+  CHECK(game_get_settings()->show_heart_rate);
+  CHECK_EQ(game_get_state()->heart_rate, 72);
+}
+
+// Health keeps a reading for at most 15 minutes, then reports none: the watch
+// is off the wrist.
+static void test_heart_rate_hides_without_a_recent_reading(void) {
+  shim_set_heart_rate(0, true);
+  game_init();
+  CHECK_EQ(game_get_state()->heart_rate, 0);
+}
+
+static void test_heart_rate_hides_without_a_sensor(void) {
+  shim_set_heart_rate(72, false);
+  game_init();
+  CHECK_EQ(game_get_state()->heart_rate, 0);
+}
+
+static void test_heart_rate_hides_without_permission(void) {
+  shim_set_heart_rate(72, true);
+  shim_set_health_permission(false);
+  game_init();
+  CHECK_EQ(game_get_state()->heart_rate, 0);
+}
+
+static void test_heart_rate_hides_when_turned_off(void) {
+  shim_set_heart_rate(72, true);
+  game_init();
+
+  DictionaryIterator iter;
+  shim_dict_reset(&iter);
+  shim_dict_add_cstring(&iter, MESSAGE_KEY_HeartRate, "0");
+  CHECK(game_on_settings_received(&iter));
+  CHECK_EQ(game_get_state()->heart_rate, 0);
+
+  game_init();
+  CHECK_EQ(game_get_state()->heart_rate, 0);
+}
+
 static const TestCase TESTS[] = {
+  TEST_CASE(test_heart_rate_shows_a_recent_reading),
+  TEST_CASE(test_heart_rate_hides_without_a_recent_reading),
+  TEST_CASE(test_heart_rate_hides_without_a_sensor),
+  TEST_CASE(test_heart_rate_hides_without_permission),
+  TEST_CASE(test_heart_rate_hides_when_turned_off),
   TEST_CASE(test_saver_follows_the_setting_and_battery),
   TEST_CASE(test_saver_defaults_to_when_low),
   TEST_CASE(test_losing_a_cat_overnight_is_news),

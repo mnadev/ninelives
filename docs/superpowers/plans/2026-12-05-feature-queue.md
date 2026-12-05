@@ -4,7 +4,7 @@
 
 **Goal:** Add a streak counter, breaks, overnight news, a battery saver, heart rate and Pebble Round 2 support to NineLives.
 
-**Architecture:** Game rules (streak, breaks, news, saver state) live in `game.c` and are host-tested; heart rate gets a small `heart.c`, also host-tested through the shim; drawing changes go in `hud.c`/`main.c` and are checked by emulator screenshots; gabbro is a `layout.h` block plus `~gabbro` sprite copies.
+**Architecture:** Game rules (streak, breaks, news, saver state, heart rate) live in `game.c` and are host-tested through the shim; drawing changes go in `hud.c`/`main.c` and are checked by emulator screenshots; gabbro is a `layout.h` block plus `~gabbro` sprite copies.
 
 **Tech Stack:** Pebble SDK 4.44 (C99), Clay settings page (ES5), Python sprite generator, host tests with the fake SDK in `tests/shim`.
 
@@ -92,16 +92,16 @@
 
 ### Task 5: Heart rate
 
-**Files:** Create `src/c/heart.c`, `src/c/heart.h`, `tests/test_heart.c`; modify `tests/shim/*`, `tests/run.sh`, `src/c/game.h`, `src/c/game.c`, `src/c/hud.c`, `src/c/main.c`, `src/pkjs/config.js`, `package.json`.
+**Files:** Modify `tests/shim/pebble.h`, `tests/shim/pebble_shim.c`, `tests/shim/shim.h`, `src/c/game.h`, `src/c/game.c`, `src/c/main.c`, `src/c/demo.c`, `src/pkjs/config.js`, `package.json`; test `tests/test_game.c`.
 
 **Interfaces:**
-- Produces: `void heart_note_reading(time_t now);`, `int heart_bpm(time_t now, bool show);` (0 = leave out); `GameSettings.show_heart_rate`; key 34; message key `HeartRate`; shim `shim_set_heart_rate(int32_t bpm, bool available)`.
+- Produces: `GameState.heart_rate` (0 = leave out), `GameSettings.show_heart_rate`; key 34; message key `HeartRate`; shim `shim_set_heart_rate(int32_t bpm, bool sensor)` and `health_service_peek_current_value()`. Health's `HealthMetricHeartRateBPM` is a filtered value at most 15 minutes old, so no `heart.c` keeps time.
 
-- [ ] Failing tests in `tests/test_heart.c`: `test_fresh_reading_shows`, `test_stale_reading_hides` (16 min), `test_no_sensor_hides`, `test_setting_off_hides`, `test_no_reading_yet_hides`.
-- [ ] Run — fail. Implement `heart.c` (accessibility over the last 15 minutes, `health_service_peek_current_value`). Run — green.
-- [ ] `main.c`: `HealthEventHeartRateUpdate` → `heart_note_reading`, redraw the clock layer. Date row: heart + BPM, winning over the streak when only one fits. Settings page select.
-- [ ] Builds clean; emery screenshot with a heart rate (emulator sensor or demo value).
-- [ ] Commit "Show the heart rate on watches that measure it." and push.
+- [x] Failing tests in `tests/test_game.c`: `test_heart_rate_shows_a_recent_reading`, `test_heart_rate_hides_without_a_recent_reading`, `test_heart_rate_hides_without_a_sensor`, `test_heart_rate_hides_without_permission`, `test_heart_rate_hides_when_turned_off`.
+- [x] Run — fail. Implement `prv_heart_rate()` in `game.c` (accessible now, then `health_service_peek_current_value`). Run — green.
+- [x] `main.c`: pass it to the date row, where the heart wins over the streak when only one fits; the minute tick refreshes it (no redraw per reading). Settings page section. Demo scenes 40-41.
+- [x] Builds clean; emery real build with `pebble emu-heart-rate --emulator emery 72` shows it from the next minute.
+- [x] Commit "Show the heart rate on watches that measure it." and push.
 
 ### Task 6: Pebble Round 2 (gabbro)
 

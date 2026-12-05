@@ -201,6 +201,27 @@ module.exports = [
     ]
   },
   {
+    type: 'section',
+    items: [
+      {
+        type: 'heading',
+        defaultValue: 'Heart rate'
+      },
+      {
+        type: 'select',
+        messageKey: 'HeartRate',
+        defaultValue: '1',
+        label: 'Beside the date',
+        description: 'On watches that measure it, your latest heart rate shows beside the date '
+          + 'while it\'s less than 15 minutes old. NineLives never asks for extra readings.',
+        options: [
+          { value: '1', label: 'Show' },
+          { value: '0', label: 'Hide' }
+        ]
+      }
+    ]
+  },
+  {
     type: 'submit',
     defaultValue: 'Save'
   }

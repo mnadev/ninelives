@@ -84,6 +84,7 @@ typedef enum {
   HealthMetricActiveSeconds,
   HealthMetricWalkedDistanceMeters,
   HealthMetricSleepSeconds,
+  HealthMetricHeartRateBPM,
 } HealthMetric;
 
 typedef int32_t HealthValue;
@@ -122,6 +123,7 @@ HealthServiceAccessibilityMask health_service_metric_accessible(HealthMetric met
 HealthServiceAccessibilityMask health_service_metric_averaged_accessible(
     HealthMetric metric, time_t time_start, time_t time_end, HealthServiceTimeScope scope);
 HealthActivityMask health_service_peek_current_activities(void);
+HealthValue health_service_peek_current_value(HealthMetric metric);
 
 // AppMessage dictionaries. Field names match the SDK so `tuple->value->int32`
 // and `tuple->value->cstring` read the same bytes they would on the watch.
@@ -174,4 +176,5 @@ enum {
   MESSAGE_KEY_TempUnit,
   MESSAGE_KEY_Paused,
   MESSAGE_KEY_BatterySaver,
+  MESSAGE_KEY_HeartRate,
 };

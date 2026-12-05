@@ -22,6 +22,9 @@ void shim_set_health_available(bool available);
 // Whether this face may read Health; denied reads report NoPermission.
 void shim_set_health_permission(bool granted);
 void shim_set_sleeping(bool sleeping);
+// A watch with a heart rate sensor, and Health's latest filtered reading
+// (0 once it's over 15 minutes old).
+void shim_set_heart_rate(int32_t bpm, bool sensor);
 
 void shim_set_battery(uint8_t percent, bool charging, bool plugged);
 

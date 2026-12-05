@@ -555,7 +555,9 @@ static void prv_clock_update(Layer *layer, GContext *ctx) {
   const ScenePalette *palette = scene_palette(scene.sky.phase, scene.condition);
   // Pushed up by a Quick View, the date row would only show as a sliver.
   if (s_clock_shift == 0) {
-    hud_draw_status(ctx, &now, prv_battery(), prv_connected(), palette, prv_state()->streak, 0);
+    const GameState *state = prv_state();
+    hud_draw_status(ctx, &now, prv_battery(), prv_connected(), palette, state->streak,
+                    state->heart_rate);
   }
   hud_draw_clock(ctx, &now, palette);
 }

@@ -50,6 +50,9 @@ pebble emu-set-location --emulator basalt 51.51 -0.13
 # Health's step count, so rules that need steps are tested on the host.
 pebble emu-set-time --emulator basalt 23:59:30
 
+# Give the emulator a heart rate; the face shows it from the next minute
+pebble emu-heart-rate --emulator emery 72
+
 # Send the watch weather directly: 9.5 °C, rain (condition 5), no sun times.
 # One --int takes all the KEY=VALUE pairs; repeating --int sends only the last.
 pebble send-app-message --emulator basalt --int 10007=95 10008=5 10009=0 10010=0
@@ -102,7 +105,7 @@ By default, this project is initialized as a watchface. To make it an app, repla
 
 ## Architecture
 
-1. **Game rules** (`game.c`): `game_update()` reads steps, battery and sleep, settles any finished days (losing or gaining cats, and counting the days in a row the goal was reached; days on a break are skipped), keeps what changed overnight as news until a flick of the wrist, and fills a `GameState` that the drawing code reads. It has no drawing code, so `tests/` can compile it against a fake SDK.
+1. **Game rules** (`game.c`): `game_update()` reads steps, heart rate, battery and sleep, settles any finished days (losing or gaining cats, and counting the days in a row the goal was reached; days on a break are skipped), keeps what changed overnight as news until a flick of the wrist, and fills a `GameState` that the drawing code reads. It has no drawing code, so `tests/` can compile it against a fake SDK.
 2. **Window** (`main.c`): one window with two layers. The scene layer draws the sky, cats, steps panel and speech bubble; the clock layer above it draws the date row and the time. When a Timeline Quick View covers the bottom of the screen, both layers slide up so the steps panel stays visible.
 3. **Events**: a minute tick, Health, battery, phone connection and accelerometer taps (wrist flicks) all call `game_update()` and redraw. Every minute the scene plays a few seconds of animation unless you're asleep, the battery is low, the battery saver is on, or it's turned off in settings.
 4. **Settings**: the Clay page in `src/pkjs/` sends `messageKeys` values over AppMessage; `game_on_settings_received()` validates and persists the game's, and `weather_on_message()` the Weather section's.

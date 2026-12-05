@@ -26,6 +26,8 @@ static int32_t s_average_daily_steps;
 static bool s_health_available;
 static bool s_health_permitted;
 static bool s_sleeping;
+static bool s_heart_sensor;
+static int32_t s_heart_rate;
 static BatteryChargeState s_battery;
 
 static time_t prv_midnight(time_t t) {
@@ -52,6 +54,8 @@ void shim_reset(void) {
   s_health_available = true;
   s_health_permitted = true;
   s_sleeping = false;
+  s_heart_sensor = false;
+  s_heart_rate = 0;
   s_battery = (BatteryChargeState){ .charge_percent = 80, .is_charging = false, .is_plugged = false };
 }
 
@@ -93,6 +97,11 @@ void shim_set_health_permission(bool granted) {
 
 void shim_set_sleeping(bool sleeping) {
   s_sleeping = sleeping;
+}
+
+void shim_set_heart_rate(int32_t bpm, bool sensor) {
+  s_heart_rate = bpm;
+  s_heart_sensor = sensor;
 }
 
 void shim_set_battery(uint8_t percent, bool charging, bool plugged) {
@@ -224,6 +233,10 @@ HealthServiceAccessibilityMask health_service_metric_accessible(HealthMetric met
   if (!s_health_permitted) {
     return HealthServiceAccessibilityMaskNoPermission;
   }
+  if (metric == HealthMetricHeartRateBPM) {
+    return s_heart_sensor ? HealthServiceAccessibilityMaskAvailable
+                          : HealthServiceAccessibilityMaskNotSupported;
+  }
   if (metric != HealthMetricStepCount || !s_health_available) {
     return HealthServiceAccessibilityMaskNotAvailable;
   }
@@ -244,6 +257,11 @@ HealthServiceAccessibilityMask health_service_metric_averaged_accessible(
 
 HealthActivityMask health_service_peek_current_activities(void) {
   return s_sleeping ? HealthActivitySleep : HealthActivityNone;
+}
+
+HealthValue health_service_peek_current_value(HealthMetric metric) {
+  return metric == HealthMetricHeartRateBPM && s_heart_sensor && s_health_permitted
+      ? s_heart_rate : 0;
 }
 
 Tuple *dict_find(const DictionaryIterator *iter, const uint32_t key) {
