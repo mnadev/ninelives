@@ -76,17 +76,22 @@ is simply gone with no explanation.
 - When the midnight settlement changes something, the face keeps one piece of
   news until you flick your wrist: the main cat (or the ghost) holds a still
   speech bubble saying it. No animation; it's drawn with the minute redraws.
-- In order of importance, the news is: "they left" (the last cat left), "a cat
-  left", "I'm back!" (revived while you weren't looking), "new cat!" (joined
-  while you weren't looking), and a streak milestone ("7 days!", "30 days!",
-  "100 days!", "365 days!") when nothing else changed.
+- The news compares the cats before and after the night's judging. In order
+  of importance it is: "bye!" from the ghost (the last cat left; the ghost
+  floats just under the clock, so its bubble sits beside it and must be
+  short), "a cat left" (or "2 cats left" after days away), "I'm back!"
+  (revived while you weren't looking), "new cat!" (joined while you weren't
+  looking), and a streak milestone ("7 days!", "30 days!", "100 days!",
+  "365 days!") when nothing else changed.
 - A flick clears it and shows the usual bubble. The next midnight replaces it,
   or clears it if nothing happened.
 - Data: `PERSIST_KEY_NEWS 30` (kind), `PERSIST_KEY_NEWS_VALUE 31` (the streak),
   `PERSIST_KEY_NEWS_DAY 32`.
-- Tests: losing a cat overnight makes "a cat left" news, losing the last makes
-  "they left", reading it clears it, a quiet night clears old news, a 7-day
-  streak makes milestone news.
+- Tests: losing a cat overnight makes "a cat left" news (with the count after
+  days away), losing the last makes "bye!" news, a cat joining or coming back
+  unseen is news, reading it clears it, it survives a restart, a quiet night
+  clears old news, a 7-day streak makes milestone news, the first run has
+  none.
 
 ## 4. Battery saver
 

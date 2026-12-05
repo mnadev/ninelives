@@ -35,6 +35,10 @@
 #define PERSIST_KEY_PAUSED 27
 #define PERSIST_KEY_PAUSE_FROM 28
 #define PERSIST_KEY_PAUSE_THROUGH 29
+// What changed overnight, a number to go with it, and the day it's news on.
+#define PERSIST_KEY_NEWS 30
+#define PERSIST_KEY_NEWS_VALUE 31
+#define PERSIST_KEY_NEWS_DAY 32
 
 typedef enum {
   CAT_BREED_ORANGE = 0,
@@ -59,6 +63,17 @@ typedef enum {
   PET_STATE_LOW_BATTERY,
   NUM_PET_STATES
 } PetState;
+
+// What the days judged at midnight changed, least important first.
+typedef enum {
+  GAME_NEWS_NONE = 0,
+  GAME_NEWS_STREAK,  // the run reached 7, 30, 100 or 365 days
+  GAME_NEWS_JOINED,  // a cat joined
+  GAME_NEWS_BACK,    // a cat came back after they'd all gone
+  GAME_NEWS_LOST,    // one or more cats left, but not all
+  GAME_NEWS_GONE,    // the last cat left
+  NUM_GAME_NEWS
+} GameNews;
 
 typedef struct {
   // 0 means the smart goal, which adapts to recent days.
@@ -104,6 +119,10 @@ typedef struct {
   int streak;
   // A break is on: the cats rest and today isn't judged.
   bool on_break;
+  // What changed overnight, until it's read: with the streak for STREAK, and
+  // how many cats left for LOST.
+  GameNews news;
+  int news_value;
 } GameState;
 
 void game_init(void);
@@ -112,6 +131,8 @@ void game_deinit(void);
 void game_update(void);
 // Applies the game settings in a received message; false when it held none.
 bool game_on_settings_received(DictionaryIterator *iter);
+// The overnight news has been seen; clears it.
+void game_read_news(void);
 
 const GameSettings *game_get_settings(void);
 const GameState *game_get_state(void);

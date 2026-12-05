@@ -818,7 +818,135 @@ static void test_empty_day_costs_no_cat(void) {
   CHECK_EQ(game_get_state()->step_goal, 7200);
 }
 
+// --- Overnight news ---------------------------------------------------------
+
+static void test_losing_a_cat_overnight_is_news(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_CAT_COUNT, 2);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_NONE);
+
+  shim_set_day_steps(day[0], 1000);
+  shim_set_now(day[1], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_LOST);
+  CHECK_EQ(game_get_state()->news_value, 1);
+}
+
+static void test_losing_two_cats_while_away_says_how_many(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_CAT_COUNT, 3);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+
+  shim_set_day_steps(day[0], 1000);
+  shim_set_day_steps(day[1], 2000);
+  shim_set_now(day[2], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_LOST);
+  CHECK_EQ(game_get_state()->news_value, 2);
+}
+
+static void test_losing_the_last_cat_is_news(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+
+  shim_set_day_steps(day[0], 1000);
+  shim_set_now(day[1], 9, 0, 0);
+  game_init();
+  CHECK(game_get_state()->is_dead);
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_GONE);
+}
+
+// Steps the face never saw live: a cat joins, or comes back, at midnight.
+static void test_cat_joining_overnight_is_news(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+
+  shim_set_day_steps(day[0], 9000);
+  shim_set_now(day[1], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->cat_count, 2);
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_JOINED);
+}
+
+static void test_cat_coming_back_overnight_is_news(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_CAT_COUNT, 0);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+
+  shim_set_day_steps(day[0], 2000);
+  shim_set_now(day[1], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->cat_count, 1);
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_BACK);
+}
+
+static void test_seven_day_streak_is_news(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_CAT_COUNT, 3);
+  persist_write_int(PERSIST_KEY_STREAK, 6);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+
+  shim_set_day_steps(day[0], 9000);
+  shim_set_now(day[1], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_STREAK);
+  CHECK_EQ(game_get_state()->news_value, 7);
+}
+
+static void test_reading_the_news_clears_it(void) {
+  test_losing_a_cat_overnight_is_news();
+  game_read_news();
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_NONE);
+
+  game_init();
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_NONE);
+}
+
+static void test_news_survives_a_restart(void) {
+  test_losing_a_cat_overnight_is_news();
+  shim_set_now(prv_days()[1], 12, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_LOST);
+}
+
+static void test_quiet_night_clears_old_news(void) {
+  test_losing_a_cat_overnight_is_news();
+  shim_set_day_steps(prv_days()[1], 0);
+  shim_set_now(prv_days()[2], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_NONE);
+}
+
+static void test_no_news_on_the_first_run(void) {
+  shim_set_now(prv_days()[0], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->news, GAME_NEWS_NONE);
+}
+
 static const TestCase TESTS[] = {
+  TEST_CASE(test_losing_a_cat_overnight_is_news),
+  TEST_CASE(test_losing_two_cats_while_away_says_how_many),
+  TEST_CASE(test_losing_the_last_cat_is_news),
+  TEST_CASE(test_cat_joining_overnight_is_news),
+  TEST_CASE(test_cat_coming_back_overnight_is_news),
+  TEST_CASE(test_seven_day_streak_is_news),
+  TEST_CASE(test_reading_the_news_clears_it),
+  TEST_CASE(test_news_survives_a_restart),
+  TEST_CASE(test_quiet_night_clears_old_news),
+  TEST_CASE(test_no_news_on_the_first_run),
   TEST_CASE(test_break_keeps_the_cats),
   TEST_CASE(test_break_switched_on_tonight_covers_today),
   TEST_CASE(test_break_switched_off_this_morning_covers_yesterday),

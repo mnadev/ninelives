@@ -17,7 +17,7 @@
 - Nothing new covers the clock digits, the temperature or a cat; date-row items that don't fit are left out.
 - New `messageKeys` go after `TempUnit`: `Paused` 10013, `BatterySaver` 10014, `HeartRate` 10015.
 - New persist keys: STREAK 26, PAUSED 27, PAUSE_FROM 28, PAUSE_THROUGH 29, NEWS 30, NEWS_VALUE 31, NEWS_DAY 32, BATTERY_SAVER 33, HEART_RATE 34.
-- Copy, verbatim: "ON A BREAK", "resting", "they left", "a cat left", "I'm back!", "new cat!", "N days!" (milestones 7, 30, 100, 365; after a tap, any streak ≥ 2).
+- Copy, verbatim: "ON A BREAK", "resting", "bye!" (the ghost), "a cat left" ("N cats left" for more), "I'm back!", "new cat!", "N days!" (milestones 7, 30, 100, 365; after a tap, any streak ≥ 2).
 - Battery counts as low for the saver at ≤ 20% while not charging; saver weather: refresh 2 h, retry 30 min. Heart rate is fresh for 15 minutes.
 - Each feature is committed and pushed (`git push origin main`) when its task is done.
 
@@ -69,13 +69,13 @@
 **Interfaces:**
 - Produces: `typedef enum { GAME_NEWS_NONE, GAME_NEWS_STREAK, GAME_NEWS_JOINED, GAME_NEWS_BACK, GAME_NEWS_LOST, GAME_NEWS_GONE } GameNews;`, `GameState.news`, `GameState.news_value`, `void game_read_news(void);`, keys 30-32.
 
-- [ ] Failing tests: `test_losing_a_cat_overnight_is_news`, `test_losing_the_last_cat_is_news`, `test_reading_the_news_clears_it`, `test_quiet_night_clears_old_news`, `test_seven_day_streak_is_news`, `test_news_survives_a_restart`, `test_no_news_on_the_first_run`.
-- [ ] Run — fail.
-- [ ] Implement: compare cats and streak before/after the catch-up loop in `prv_on_day_change`; most important change wins; persist with today's day key; load only when the stored day is today.
-- [ ] Run — green.
-- [ ] `main.c`: with news unread and no tap bubble, draw a still bubble with the news text; a tap calls `game_read_news()` before the usual bubble. Demo scenes: a cat left; they left (ghost).
-- [ ] Builds clean; screenshots; check a tap clears it in the real build (send weather-free messages, use `pebble emu-tap`).
-- [ ] Commit "Tell the morning what happened overnight." and push.
+- [x] Failing tests: `test_losing_a_cat_overnight_is_news`, `test_losing_two_cats_while_away_says_how_many`, `test_losing_the_last_cat_is_news`, `test_cat_joining_overnight_is_news`, `test_cat_coming_back_overnight_is_news`, `test_reading_the_news_clears_it`, `test_quiet_night_clears_old_news`, `test_seven_day_streak_is_news`, `test_news_survives_a_restart`, `test_no_news_on_the_first_run`.
+- [x] Run — fail.
+- [x] Implement: compare cats and streak before/after the catch-up loop in `prv_on_day_change`; most important change wins; persist with today's day key; load only when the stored day is today.
+- [x] Run — green.
+- [x] `main.c`: with news unread and no tap bubble, draw a still bubble with the news text; a tap calls `game_read_news()` before the usual bubble. Demo scenes: a cat left; bye (ghost); a 30-day run; a new cat over sleeping cats.
+- [x] Builds clean; screenshots; check a tap clears it in the real build (send weather-free messages, use `pebble emu-tap`).
+- [x] Commit "Tell the morning what happened overnight." and push.
 
 ### Task 4: Battery saver
 

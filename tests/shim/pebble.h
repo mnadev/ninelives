@@ -26,6 +26,7 @@
 #ifndef MAX
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #endif
+#define ARRAY_LENGTH(array) (sizeof((array)) / sizeof((array)[0]))
 
 typedef int32_t status_t;
 #define S_SUCCESS 0

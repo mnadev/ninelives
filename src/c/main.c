@@ -428,6 +428,31 @@ static bool prv_bubble_info(const GameState *state, char *buffer, size_t size) {
   return true;
 }
 
+// What changed overnight, said until a tap reads it; NULL when nothing did.
+static const char *prv_news_text(const GameState *state, char *buffer, size_t size) {
+  switch (state->news) {
+    // The ghost floats just under the clock, so its bubble goes beside it and
+    // has to be short.
+    case GAME_NEWS_GONE:
+      return "bye!";
+    case GAME_NEWS_LOST:
+      if (state->news_value > 1) {
+        snprintf(buffer, size, "%d cats left", state->news_value);
+        return buffer;
+      }
+      return "a cat left";
+    case GAME_NEWS_BACK:
+      return "I'm back!";
+    case GAME_NEWS_JOINED:
+      return "new cat!";
+    case GAME_NEWS_STREAK:
+      snprintf(buffer, size, "%d days!", state->news_value);
+      return buffer;
+    default:
+      return NULL;
+  }
+}
+
 static int prv_clamp(int value, int low, int high) {
   return value < low ? low : (value > high ? high : value);
 }
@@ -510,11 +535,15 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
   graphics_context_set_compositing_mode(ctx, GCompOpAssign);
 
   hud_draw_panel(ctx, state);
+  // A tap's bubble, or else the overnight news, held still until a tap.
+  char info[24];
   const int phase = prv_bubble_phase();
+  const char *text = prv_news_text(state, info, sizeof(info));
   if (phase) {
-    char info[20];
-    const char *text = phase == 2 && prv_bubble_info(state, info, sizeof(info))
-                       ? info : prv_bubble_text(state);
+    text = phase == 2 && prv_bubble_info(state, info, sizeof(info))
+           ? info : prv_bubble_text(state);
+  }
+  if (text) {
     prv_draw_bubble(ctx, speaker, text, CLOCK_BOTTOM + clock_dy, label);
   }
 }
@@ -650,6 +679,7 @@ static void prv_tap_handler(AccelAxisType axis, int32_t direction) {
   prv_refresh();
   return;
 #endif
+  game_read_news();
   s_hop_frame = 0;
   s_bubble_frames_left = BUBBLE_FRAMES;
   prv_animate();

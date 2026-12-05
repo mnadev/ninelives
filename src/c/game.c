@@ -325,6 +325,52 @@ static void prv_set_streak(int days) {
   }
 }
 
+// --- Overnight news ---------------------------------------------------------
+
+static const int STREAK_MILESTONES[] = { 7, 30, 100, 365 };
+
+static void prv_set_news(GameNews news, int value) {
+  s_state.news = news;
+  s_state.news_value = value;
+  if (news == GAME_NEWS_NONE) {
+    persist_delete(PERSIST_KEY_NEWS);
+    return;
+  }
+  persist_write_int(PERSIST_KEY_NEWS, news);
+  persist_write_int(PERSIST_KEY_NEWS_VALUE, value);
+  persist_write_int(PERSIST_KEY_NEWS_DAY, game_get_day_number());
+}
+
+// The biggest change since the cats were last seen: cats that left, the last
+// one leaving, one coming back or joining, else a run reaching a milestone.
+static void prv_note_overnight_news(int cats_before, int streak_before) {
+  const int cats = s_state.cat_count;
+  if (cats < cats_before) {
+    prv_set_news(cats == 0 ? GAME_NEWS_GONE : GAME_NEWS_LOST, cats_before - cats);
+    return;
+  }
+  if (cats > cats_before) {
+    prv_set_news(cats_before == 0 ? GAME_NEWS_BACK : GAME_NEWS_JOINED, 0);
+    return;
+  }
+  for (unsigned i = 0; i < ARRAY_LENGTH(STREAK_MILESTONES); i++) {
+    if (streak_before < STREAK_MILESTONES[i] && s_streak >= STREAK_MILESTONES[i]) {
+      prv_set_news(GAME_NEWS_STREAK, s_streak);
+      return;
+    }
+  }
+  prv_set_news(GAME_NEWS_NONE, 0);
+}
+
+static void prv_load_news(void) {
+  const int32_t news = prv_read_int_or(PERSIST_KEY_NEWS, GAME_NEWS_NONE);
+  if (news > GAME_NEWS_NONE && news < NUM_GAME_NEWS
+      && prv_read_int_or(PERSIST_KEY_NEWS_DAY, -1) == game_get_day_number()) {
+    s_state.news = (GameNews)news;
+    s_state.news_value = prv_read_int_or(PERSIST_KEY_NEWS_VALUE, 0);
+  }
+}
+
 // --- Daily judgment ---------------------------------------------------------
 
 // Steps walked on a finished day, or -1 if nothing is known about it. Health
@@ -395,6 +441,8 @@ static void prv_on_day_change(void) {
 
   // Nothing to judge on the very first run.
   if (last_eval >= 0) {
+    const int cats_before = s_state.cat_count;
+    const int streak_before = s_streak;
     const time_t today_start = time_start_of_today();
     // Days before the week caught up on went unseen, so no run spans them,
     // unless a break covered them. The face was off, so nobody switched it.
@@ -417,6 +465,7 @@ static void prv_on_day_change(void) {
         prv_set_streak(0);
       }
     }
+    prv_note_overnight_news(cats_before, streak_before);
   }
 
   persist_write_int(PERSIST_KEY_LAST_EVAL_DAY, today);
@@ -589,6 +638,7 @@ void game_init(void) {
   prv_set_cat_count(cats);
 
   s_last_persisted_steps = prv_read_int_or(PERSIST_KEY_LAST_DAY_STEPS, 0);
+  prv_load_news();
 
   // Leave s_current_day at -1 so the first game_update() evaluates any
   // missed midnight rollover (e.g. watchface was not running at midnight).
@@ -648,6 +698,12 @@ bool game_on_settings_received(DictionaryIterator *iter) {
   prv_invalidate_goal_cache();
   game_update();
   return true;
+}
+
+void game_read_news(void) {
+  if (s_state.news != GAME_NEWS_NONE) {
+    prv_set_news(GAME_NEWS_NONE, 0);
+  }
 }
 
 const GameSettings *game_get_settings(void) {
