@@ -107,7 +107,7 @@
 
 **Files:** Modify `package.json` (targetPlatforms, far targetPlatforms), `tools/generate_sprites.py`, `src/c/layout.h`, `src/c/sprites.c`, `src/c/demo.c` if needed, `CLAUDE.md`; generated `resources/images/*~gabbro.png`.
 
-- [ ] Generator writes `~gabbro` copies of every 3x image and targets `_far` copies at emery and gabbro; regenerate; existing images unchanged.
-- [ ] `layout.h` gabbro block (round, PX 3, LECO 42 clock, Gothic 18/24 text); `sprites.c` far cats on gabbro too.
-- [ ] Builds clean for all six platforms; every demo scene and Quick View on the gabbro emulator: nothing clipped by the circle, nothing over the clock.
-- [ ] CLAUDE.md lists gabbro. Commit "Run on Pebble Round 2." and push.
+- [x] Generator writes `~gabbro` copies of every 3x image and targets `_far` copies at emery and gabbro; regenerate; existing images unchanged.
+- [x] `layout.h` gabbro block (round, PX 3, LECO 42 clock, Gothic 18/24 text) ahead of emery's, whose height test would catch gabbro; `FAR_CATS` in both 3x blocks, which `sprites.c` uses instead of `PBL_PLATFORM_EMERY`.
+- [x] Builds clean for all six platforms; every demo scene and Quick View on the gabbro emulator: nothing clipped by the circle, nothing over the clock (under gabbro's tall Quick View the cats step out; on every watch a ghost pushed behind the digits stays out of sight).
+- [x] CLAUDE.md lists gabbro. Commit "Run on Pebble Round 2." and push.

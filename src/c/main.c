@@ -358,7 +358,10 @@ static GRect prv_ghost_space(void) {
 }
 
 // A tombstone with the cat's ghost bobbing above it; returns the ghost's frame.
-static GRect prv_draw_grave(GContext *ctx) {
+// The ghost floats just under the clock, so a Quick View can push it behind
+// the digits ending at `digits_bottom`; then it stays out of sight and the
+// stone is the one that speaks.
+static GRect prv_draw_grave(GContext *ctx, int digits_bottom) {
   GBitmap *stone = sprites_tombstone();
   if (!stone) {
     return GRectZero;
@@ -370,7 +373,7 @@ static GRect prv_draw_grave(GContext *ctx) {
 
   const uint8_t ghost_frame = prv_ghost_frame();
   GBitmap *ghost = sprites_ghost(ghost_frame);
-  if (!ghost) {
+  if (!ghost || prv_ghost_space().origin.y < digits_bottom) {
     return GRect(stone_x, stone_y, stone_size.w, stone_size.h);
   }
   const GRect ghost_rect = prv_ghost_rect(stone_size, gbitmap_get_bounds(ghost).size,
@@ -514,10 +517,16 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
   CatGear gear = state->is_dead ? CAT_GEAR_NONE : prv_gear(&weather);
   // A Timeline Quick View can bring the clock's digits down to the cats'
   // heads; then they go without hats and umbrellas rather than wear them
-  // behind the digits.
-  if (prv_cats_top(state, gear) < clock.origin.y + TIME_DIGITS_H) {
+  // behind the digits. On a round screen it can leave no room under the
+  // clock even for bare cats or the grave: they step out until it closes.
+  const int digits_bottom = clock.origin.y + TIME_DIGITS_H;
+  if (prv_cats_top(state, gear) < digits_bottom) {
     gear = CAT_GEAR_NONE;
   }
+  const bool cats_shown = PBL_IF_ROUND_ELSE(
+      (state->is_dead ? prv_ghost_space().origin.y : prv_cats_top(state, CAT_GEAR_NONE))
+          >= digits_bottom,
+      true);
   const GRect sky_body = scene_draw(ctx, &scene, clock);
   GRect label = GRectZero;
   if (weather.current && sky_body.size.w) {
@@ -529,12 +538,15 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
                                  cats_line < SKY_LABEL_LOWEST_Y ? cats_line : SKY_LABEL_LOWEST_Y);
   }
 
+  hud_draw_panel(ctx, state);
+  if (!cats_shown) {
+    return;
+  }
   graphics_context_set_compositing_mode(ctx, GCompOpSet);
-  const GRect speaker = state->is_dead ? prv_draw_grave(ctx)
+  const GRect speaker = state->is_dead ? prv_draw_grave(ctx, digits_bottom)
                                        : prv_draw_cats(ctx, state, prv_settings(), gear);
   graphics_context_set_compositing_mode(ctx, GCompOpAssign);
 
-  hud_draw_panel(ctx, state);
   // A tap's bubble, or else the overnight news, held still until a tap.
   char info[24];
   const int phase = prv_bubble_phase();

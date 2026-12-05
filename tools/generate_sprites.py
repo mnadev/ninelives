@@ -4,7 +4,7 @@
 Cats are built from simple shapes (ellipses, capsules, triangles) on a
 character grid and outlined automatically, so their curves come out round
 instead of stair-stepped. Each character maps to a palette index; sprites
-are rendered at 2x (3x for emery) and saved as 4-bit palettized PNGs with a
+are rendered at 2x (3x for emery and gabbro) and saved as 4-bit palettized PNGs with a
 tRNS transparency chunk so the Pebble resource compiler preserves alpha.
 """
 
@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "resources" / "images"
 PREVIEW_PATH = ROOT / "tools" / "preview.png"
 ANCHORS_PATH = ROOT / "src" / "c" / "sprite_anchors.h"
+# Platforms drawn with 3x art; their back-row cats use the 2x "_far" copies.
+THREE_X_PLATFORMS = ("emery", "gabbro")
 
 # All colors are valid RGB222 Pebble colors (channels in {0, 85, 170, 255}).
 PALETTE: list[tuple[int, int, int, int]] = [
@@ -547,7 +549,7 @@ def resource_name(filename: str) -> str:
 
 def save_sprite(img: Image.Image, base_filename: str, scale: int,
                 resources: list, generated: dict[str, Image.Image]) -> None:
-    """Save a sprite at the given scale; emit ~emery tagged copy for 3x."""
+    """Save a sprite at the given scale; emit ~emery and ~gabbro tagged copies for 3x."""
     if scale == 2:
         save_png(img, OUT_DIR / base_filename)
         generated[base_filename] = img
@@ -558,8 +560,8 @@ def save_sprite(img: Image.Image, base_filename: str, scale: int,
         })
     elif scale == 3:
         stem = Path(base_filename).stem
-        emery_filename = f"{stem}~emery.png"
-        save_png(img, OUT_DIR / emery_filename)
+        for platform in THREE_X_PLATFORMS:
+            save_png(img, OUT_DIR / f"{stem}~{platform}.png")
 
 
 def save_sprite_mirrored(img: Image.Image, base_filename: str, scale: int,
@@ -693,7 +695,8 @@ def main() -> None:
         "charging": (2, make_charging),
     }
     mirror_anims = {"walk", "idle"}
-    # 2x colour cat art, reused below for the smaller emery back-row cats.
+    # 2x colour cat art, reused below for the smaller back-row cats on the 3x
+    # platforms.
     far: list[tuple[str, Image.Image]] = []
 
     for scale in (2, 3):
@@ -782,9 +785,9 @@ def main() -> None:
     save_png(zzz, OUT_DIR / "zzz~bw.png")
     generated["zzz~bw.png"] = zzz
 
-    # Smaller back-row cats (and their gear) for emery: the 2x art under a base
-    # name with no ~emery sibling, so the SDK ships it as-is. Other platforms
-    # skip these.
+    # Smaller back-row cats (and their gear) for the 3x platforms: the 2x art
+    # under a base name with no tagged siblings, so the SDK ships it as-is.
+    # Other platforms skip these.
     for filename, img in far:
         stem = Path(filename).stem
         far_filename = f"{stem}_far.png"
@@ -793,7 +796,7 @@ def main() -> None:
             "type": "bitmap",
             "name": resource_name(far_filename),
             "file": f"images/{far_filename}",
-            "targetPlatforms": ["emery"],
+            "targetPlatforms": list(THREE_X_PLATFORMS),
         })
 
     manifest_path = ROOT / "tools" / "generated_resources.json"

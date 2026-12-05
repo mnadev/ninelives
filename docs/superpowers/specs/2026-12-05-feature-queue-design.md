@@ -137,6 +137,11 @@ glance at while walking.
   back-row cats emery uses go to gabbro too.
 - Non-goal: touch. A flick already wakes the cats on every watch, and keeping
   the touch sensor on for a watchface costs battery.
+- A Timeline Quick View covers about 109 of gabbro's 260 rows (chalk never
+  shows one), which leaves no room for both the cats and the panel under the
+  clock: the cats, or the grave, step out until it closes, and the clock and
+  panel stay. On every watch, a ghost pushed behind the clock's digits by a
+  Quick View stays out of sight, and the tombstone speaks instead.
 - Done when every demo scene, Quick View and the real weather look right on the
   gabbro emulator, with nothing clipped by the circle.
 

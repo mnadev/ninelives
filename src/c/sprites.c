@@ -23,7 +23,7 @@
   RESOURCE_ID_IMAGE_CAT_##BREED##_CHARGING_1,           \
 }
 
-// Back-row cats on emery use the smaller 2x art; same order as CAT_ROW.
+// Back-row cats on the 3x platforms use the smaller 2x art; same order as CAT_ROW.
 #define CAT_FAR_ROW(BREED) {                            \
   RESOURCE_ID_IMAGE_CAT_##BREED##_WALK_0_FAR,           \
   RESOURCE_ID_IMAGE_CAT_##BREED##_WALK_1_FAR,           \
@@ -57,7 +57,7 @@ static const uint32_t CAT_RESOURCES[NUM_CAT_BREEDS][CAT_IMAGES_PER_BREED] = {
   [CAT_BREED_VOID] = CAT_ROW(VOID),
 };
 
-#ifdef PBL_PLATFORM_EMERY
+#ifdef FAR_CATS
 static const uint32_t CAT_FAR_RESOURCES[NUM_CAT_BREEDS][CAT_IMAGES_PER_BREED] = {
   [CAT_BREED_ORANGE] = CAT_FAR_ROW(ORANGE),
   [CAT_BREED_TUXEDO] = CAT_FAR_ROW(TUXEDO),
@@ -73,7 +73,7 @@ static const uint32_t GEAR_RESOURCES[NUM_CAT_GEARS][2] = {
   [CAT_GEAR_UMBRELLA] = { RESOURCE_ID_IMAGE_GEAR_UMBRELLA, RESOURCE_ID_IMAGE_GEAR_UMBRELLA },
 };
 
-#ifdef PBL_PLATFORM_EMERY
+#ifdef FAR_CATS
 static const uint32_t GEAR_FAR_RESOURCES[NUM_CAT_GEARS][2] = {
   [CAT_GEAR_HAT] = { RESOURCE_ID_IMAGE_GEAR_HAT_FAR, RESOURCE_ID_IMAGE_GEAR_HAT_LEFT_FAR },
   [CAT_GEAR_UMBRELLA] = { RESOURCE_ID_IMAGE_GEAR_UMBRELLA_FAR,
@@ -126,9 +126,9 @@ static GBitmap *prv_load(SpriteSlot slot, uint32_t resource_id) {
   return entry->bitmap;
 }
 
-// Back-row cats on emery use the smaller 2x art so they read as further away.
+// Back-row cats on the 3x platforms use the smaller 2x art so they read as further away.
 static bool prv_far(int index) {
-#ifdef PBL_PLATFORM_EMERY
+#ifdef FAR_CATS
   return index == 1 || index == 2;
 #else
   (void)index;
@@ -168,7 +168,7 @@ GBitmap *sprites_cat(int index, CatBreed breed, CatPose pose, uint8_t frame, Cat
     return NULL;
   }
   const uint8_t image = prv_image(pose, frame, facing);
-#ifdef PBL_PLATFORM_EMERY
+#ifdef FAR_CATS
   if (prv_far(index)) {
     return prv_load(SPRITE_SLOT_CAT_0 + index, CAT_FAR_RESOURCES[breed][image]);
   }
@@ -225,7 +225,7 @@ GBitmap *sprites_gear(int index, CatGear gear, CatFacing facing, GPoint *anchor)
     return NULL;
   }
   const uint32_t *ids = GEAR_RESOURCES[gear];
-#ifdef PBL_PLATFORM_EMERY
+#ifdef FAR_CATS
   if (prv_far(index)) {
     ids = GEAR_FAR_RESOURCES[gear];
   }
@@ -261,7 +261,7 @@ GBitmap *sprites_zzz(int index, uint8_t frame, GPoint *origin) {
   if (index < 0 || index >= MAX_CATS) {
     return NULL;
   }
-#ifdef PBL_PLATFORM_EMERY
+#ifdef FAR_CATS
   GBitmap *bitmap = prv_far(index) ? prv_load(SPRITE_SLOT_ZZZ_FAR, RESOURCE_ID_IMAGE_ZZZ_FAR)
                                    : prv_load(SPRITE_SLOT_ZZZ, RESOURCE_ID_IMAGE_ZZZ);
 #else
