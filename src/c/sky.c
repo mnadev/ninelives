@@ -82,9 +82,17 @@ static int prv_isqrt(int value) {
 }
 #endif
 
-// Puts a label of width `w` with its middle row at `mid_y` right of `beside`,
-// or left of it when that would cross the screen's edge.
-static bool prv_place_x(GRect beside, int w, int mid_y, int *x) {
+// Whether two boxes share a pixel; an empty box shares none.
+static bool prv_overlap(GRect a, GRect b) {
+  return a.size.w > 0 && a.size.h > 0 && b.size.w > 0 && b.size.h > 0
+      && a.origin.x < b.origin.x + b.size.w && b.origin.x < a.origin.x + a.size.w
+      && a.origin.y < b.origin.y + b.size.h && b.origin.y < a.origin.y + a.size.h;
+}
+
+// Puts a label with its top at `y` right of `beside`, or left of it when the
+// right side would cross the screen's edge or land on `avoid`.
+static bool prv_place_x(GRect beside, GSize label, int y, GRect avoid, int *x) {
+  const int mid_y = y + label.h / 2;
 #ifdef PBL_ROUND
   const int radius = SCREEN_W / 2;
   const int dy = mid_y - SCREEN_H / 2;
@@ -100,30 +108,25 @@ static bool prv_place_x(GRect beside, int w, int mid_y, int *x) {
   const int right_edge = SCREEN_W - PX;
 #endif
   *x = beside.origin.x + beside.size.w + PX;
-  if (*x + w <= right_edge) {
+  if (*x + label.w <= right_edge && !prv_overlap(GRect(*x, y, label.w, label.h), avoid)) {
     return true;
   }
-  *x = beside.origin.x - PX - w;
-  return *x >= left_edge;
+  *x = beside.origin.x - PX - label.w;
+  return *x >= left_edge && !prv_overlap(GRect(*x, y, label.w, label.h), avoid);
 }
 
-static bool prv_overlap(GRect a, GRect b) {
-  return a.origin.x < b.origin.x + b.size.w && b.origin.x < a.origin.x + a.size.w
-      && a.origin.y < b.origin.y + b.size.h && b.origin.y < a.origin.y + a.size.h;
-}
-
-GRect sky_label_rect(GRect beside, GSize label, GRect clock, int16_t lowest_bottom) {
+GRect sky_label_rect(GRect beside, GSize label, GRect clock, GRect avoid, int16_t lowest_bottom) {
   int y = beside.origin.y + beside.size.h / 2 - label.h / 2;
   if (y + label.h > lowest_bottom) {
     y = lowest_bottom - label.h;
   }
   int x;
-  if (!prv_place_x(beside, label.w, y + label.h / 2, &x)) {
+  if (!prv_place_x(beside, label, y, avoid, &x)) {
     return GRectZero;
   }
   if (prv_overlap(GRect(x, y, label.w, label.h), clock)) {
     y = clock.origin.y + clock.size.h;
-    if (y + label.h > lowest_bottom || !prv_place_x(beside, label.w, y + label.h / 2, &x)) {
+    if (y + label.h > lowest_bottom || !prv_place_x(beside, label, y, avoid, &x)) {
       return GRectZero;
     }
   }

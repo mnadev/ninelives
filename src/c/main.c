@@ -304,6 +304,28 @@ static GRect prv_draw_cats(GContext *ctx, const GameState *state, const GameSett
   return main_cat;
 }
 
+static uint8_t prv_ghost_frame(void) {
+  return prv_animating() ? s_frame / 2 : 0;
+}
+
+// The ghost floats `lift` art pixels over the tombstone, bobbing between 1 and 2.
+static GRect prv_ghost_rect(GSize stone, GSize ghost, int lift) {
+  return GRect((SCREEN_W - ghost.w) / 2 / PX * PX, LANE_FRONT_Y - stone.h - ghost.h - lift * PX,
+               ghost.w, ghost.h);
+}
+
+// The sky the ghost takes up as it bobs, which the temperature keeps off.
+static GRect prv_ghost_space(void) {
+  GBitmap *stone = sprites_tombstone();
+  GBitmap *ghost = sprites_ghost(prv_ghost_frame());
+  if (!stone || !ghost) {
+    return GRectZero;
+  }
+  const GRect high = prv_ghost_rect(gbitmap_get_bounds(stone).size,
+                                    gbitmap_get_bounds(ghost).size, 2);
+  return GRect(high.origin.x, high.origin.y, high.size.w, high.size.h + PX);
+}
+
 // A tombstone with the cat's ghost bobbing above it; returns the ghost's frame.
 static GRect prv_draw_grave(GContext *ctx) {
   GBitmap *stone = sprites_tombstone();
@@ -315,15 +337,13 @@ static GRect prv_draw_grave(GContext *ctx) {
   const int stone_y = LANE_FRONT_Y - stone_size.h;
   graphics_draw_bitmap_in_rect(ctx, stone, GRect(stone_x, stone_y, stone_size.w, stone_size.h));
 
-  const uint8_t ghost_frame = prv_animating() ? s_frame / 2 : 0;
+  const uint8_t ghost_frame = prv_ghost_frame();
   GBitmap *ghost = sprites_ghost(ghost_frame);
   if (!ghost) {
     return GRect(stone_x, stone_y, stone_size.w, stone_size.h);
   }
-  const GSize ghost_size = gbitmap_get_bounds(ghost).size;
-  const GRect ghost_rect = GRect((SCREEN_W - ghost_size.w) / 2 / PX * PX,
-                                 stone_y - ghost_size.h - (ghost_frame % 2 ? 2 : 1) * PX,
-                                 ghost_size.w, ghost_size.h);
+  const GRect ghost_rect = prv_ghost_rect(stone_size, gbitmap_get_bounds(ghost).size,
+                                          ghost_frame % 2 ? 2 : 1);
   graphics_draw_bitmap_in_rect(ctx, ghost, ghost_rect);
   return ghost_rect;
 }
@@ -440,9 +460,10 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
   }
   const GRect sky_body = scene_draw(ctx, &scene, clock);
   if (weather.current && sky_body.size.w) {
-    // Above the tallest cat, hat or umbrella included.
+    // Above the tallest cat, hat or umbrella included, and off a dead cat's ghost.
     hud_draw_temperature(ctx, sky_body, weather.degrees,
                          scene_palette(scene.sky.phase, scene.condition), clock,
+                         state->is_dead ? prv_ghost_space() : GRectZero,
                          SKY_LABEL_LOWEST_Y - sprites_gear_rise(gear));
   }
 

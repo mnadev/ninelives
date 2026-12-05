@@ -84,32 +84,50 @@ static void test_missing_or_odd_sun_times_use_the_fixed_sky(void) {
 static const GRect CLOCK_BOX = { { 17, 14 }, { 110, 38 } };
 
 static void test_label_sits_beside_the_sun(void) {
-  const GRect r = sky_label_rect(GRect(40, 58, 14, 14), GSize(22, 14), CLOCK_BOX, 78);
+  const GRect r = sky_label_rect(GRect(40, 58, 14, 14), GSize(22, 14), CLOCK_BOX, GRectZero, 78);
   CHECK_EQ(r.origin.x, 56);
   CHECK_EQ(r.origin.y, 58);
   CHECK_EQ(r.size.w, 22);
 }
 
 static void test_label_flips_left_at_the_screen_edge(void) {
-  CHECK_EQ(sky_label_rect(GRect(124, 60, 14, 14), GSize(22, 14), CLOCK_BOX, 78).origin.x, 100);
+  CHECK_EQ(sky_label_rect(GRect(124, 60, 14, 14), GSize(22, 14), CLOCK_BOX, GRectZero, 78).origin.x,
+           100);
 }
 
 static void test_wide_label_flips_to_fit(void) {
-  CHECK_EQ(sky_label_rect(GRect(100, 60, 14, 14), GSize(34, 14), CLOCK_BOX, 78).origin.x, 64);
+  CHECK_EQ(sky_label_rect(GRect(100, 60, 14, 14), GSize(34, 14), CLOCK_BOX, GRectZero, 78).origin.x,
+           64);
 }
 
 static void test_label_stays_above_the_cats(void) {
-  CHECK_EQ(sky_label_rect(GRect(20, 96, 14, 14), GSize(22, 14), CLOCK_BOX, 78).origin.y, 64);
+  CHECK_EQ(sky_label_rect(GRect(20, 96, 14, 14), GSize(22, 14), CLOCK_BOX, GRectZero, 78).origin.y,
+           64);
 }
 
 static void test_label_under_the_clock_moves_below_it(void) {
-  CHECK_EQ(sky_label_rect(GRect(40, 44, 14, 14), GSize(22, 14), CLOCK_BOX, 78).origin.y, 52);
+  CHECK_EQ(sky_label_rect(GRect(40, 44, 14, 14), GSize(22, 14), CLOCK_BOX, GRectZero, 78).origin.y,
+           52);
 }
 
 // In the Quick View layout the clock sits low in the scene and nothing fits.
 static void test_label_with_no_room_is_dropped(void) {
   const GRect low_clock = GRect(17, 45, 110, 44);
-  CHECK_EQ(sky_label_rect(GRect(40, 58, 14, 14), GSize(22, 14), low_clock, 78).size.w, 0);
+  CHECK_EQ(sky_label_rect(GRect(40, 58, 14, 14), GSize(22, 14), low_clock, GRectZero, 78).size.w, 0);
+}
+
+// A dead cat's ghost floats just under the clock: the label takes the sun's
+// other side to keep off it, and hides when neither side is clear.
+static void test_label_keeps_off_the_ghost(void) {
+  const GRect ghost = GRect(52, 50, 40, 32);
+  const GRect beside_left = sky_label_rect(GRect(30, 58, 14, 14), GSize(22, 14), CLOCK_BOX, ghost, 78);
+  CHECK_EQ(beside_left.origin.x, 6);
+  CHECK_EQ(beside_left.origin.y, 58);
+  CHECK_EQ(sky_label_rect(GRect(65, 58, 14, 14), GSize(22, 14), CLOCK_BOX, ghost, 78).size.w, 0);
+  // Moved below the clock, it still keeps off the ghost.
+  const GRect below = sky_label_rect(GRect(40, 44, 14, 14), GSize(22, 14), CLOCK_BOX, ghost, 78);
+  CHECK_EQ(below.origin.x, 16);
+  CHECK_EQ(below.origin.y, 52);
 }
 
 static const TestCase TESTS[] = {
@@ -125,6 +143,7 @@ static const TestCase TESTS[] = {
   TEST_CASE(test_label_stays_above_the_cats),
   TEST_CASE(test_label_under_the_clock_moves_below_it),
   TEST_CASE(test_label_with_no_room_is_dropped),
+  TEST_CASE(test_label_keeps_off_the_ghost),
 };
 
 int main(void) {

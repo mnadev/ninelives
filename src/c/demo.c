@@ -91,6 +91,14 @@ static const DemoScene SCENES[] = {
     CAT_BREED_SIAMESE, false, 0, 0, false, false, WEATHER_SNOW, -1, DEC_SUN },
   { 11, 50, 3900, 8000, 2, PET_STATE_LAZY, PET_STATE_LAZY, 80, false,
     CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_RAIN, 11, DEC_SUN },
+  // The temperature keeps off a dead cat's ghost: beside the noon sun, beside
+  // a moon left of centre, and in the morning, clear of it.
+  { 11, 50, 230, 8000, 0, PET_STATE_DEAD, PET_STATE_DISTRESSED, 70, false,
+    CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_CLEAR, 18, DEC_SUN },
+  { 21, 30, 230, 8000, 0, PET_STATE_DEAD, PET_STATE_DISTRESSED, 70, false,
+    CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_CLEAR, 1, DEC_SUN },
+  { 9, 0, 230, 8000, 0, PET_STATE_DEAD, PET_STATE_DISTRESSED, 70, false,
+    CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_CLEAR, 4, DEC_SUN },
 };
 
 static unsigned s_index;

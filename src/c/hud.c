@@ -172,12 +172,13 @@ GRect hud_clock_rect(const struct tm *now) {
 }
 
 void hud_draw_temperature(GContext *ctx, GRect beside, int16_t degrees,
-                          const ScenePalette *palette, GRect clock, int16_t lowest_bottom) {
+                          const ScenePalette *palette, GRect clock, GRect avoid,
+                          int16_t lowest_bottom) {
   // Room for "-32768" and the two bytes of "°".
   char text[12];
   snprintf(text, sizeof(text), "%d°", degrees);
   const GFont font = fonts_get_system_font(FONT_STATUS);
-  const GRect box = sky_label_rect(beside, prv_text_size(text, font), clock, lowest_bottom);
+  const GRect box = sky_label_rect(beside, prv_text_size(text, font), clock, avoid, lowest_bottom);
   if (box.size.w == 0) {
     return;
   }
