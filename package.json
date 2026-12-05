@@ -37,7 +37,8 @@
       "Sunrise",
       "Sunset",
       "WeatherOn",
-      "TempUnit"
+      "TempUnit",
+      "Paused"
     ],
     "resources": {
       "media": [

@@ -47,9 +47,12 @@ night today, because Health reports such days as 0 steps.
 - A "Take a break" setting (On/Off, default Off) in the Goal section. While a
   break is on, finished days aren't judged: no cat leaves or joins, the streak
   and the smart goal stay as they are.
-- A break covers whole days: any day it was on at any moment is skipped, so
-  switching it off in the morning doesn't expose yesterday, and switching it on
-  in the evening spares today.
+- A break covers whole days: from the day it's switched on through the day
+  before it's switched off. Switching it on in the evening spares today;
+  switching it off in the morning still covers yesterday, and today counts
+  again, so what the face shows all day matches what midnight decides.
+- Days on a break are left out of the smart goal's history, so a sick week
+  doesn't lower the goal afterwards.
 - During a break the cats sit contentedly (never distressed) and the panel's
   second row reads "ON A BREAK" instead of the bar; the tap bubble says
   "resting".
@@ -60,8 +63,10 @@ night today, because Health reports such days as 0 steps.
   `PERSIST_KEY_PAUSE_FROM 28`, `PERSIST_KEY_PAUSE_THROUGH 29` (day keys; day keys
   are ordered, so "from ≤ day ≤ through" works across a new year).
 - Tests: a day on a break keeps the cats, a break switched off this morning
-  still covers yesterday, a break switched on tonight covers today, a zero-step
-  day keeps the cats and the smart level.
+  still covers yesterday and lets today count, a break switched on tonight
+  covers today, a break freezes the streak (also across a long absence and the
+  new year), saving settings again doesn't restart a break, break days don't
+  move the smart goal, a zero-step day keeps the cats and the smart level.
 
 ## 3. Overnight news
 

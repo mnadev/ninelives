@@ -70,6 +70,19 @@ module.exports = [
           { value: '1', label: 'Strict: miss the goal, lose a cat' },
           { value: '0', label: 'Forgiving: half the goal keeps them safe' }
         ]
+      },
+      {
+        type: 'select',
+        messageKey: 'Paused',
+        defaultValue: '0',
+        label: 'Take a break',
+        description: 'For holidays and sick days. While a break is on, no cat leaves or joins '
+          + 'and your streak waits for you. It spares the day you switch it on; the day you '
+          + 'switch it off counts again.',
+        options: [
+          { value: '0', label: 'Off' },
+          { value: '1', label: 'On' }
+        ]
       }
     ]
   },

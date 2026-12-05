@@ -395,7 +395,7 @@ static const char *prv_bubble_text(const GameState *state) {
     case PET_STATE_DISTRESSED:
       return "walk!";
     case PET_STATE_LAZY:
-      return state->health_off ? "meow?" : "walk?";
+      return state->on_break ? "resting" : (state->health_off ? "meow?" : "walk?");
     default:
       return state->steps >= state->step_goal ? "yum!" : "meow!";
   }
@@ -405,7 +405,7 @@ static const char *prv_bubble_text(const GameState *state) {
 // back; once the goal is met, "5 days!" for a run of days. False when there's
 // nothing worth saying.
 static bool prv_bubble_info(const GameState *state, char *buffer, size_t size) {
-  if (state->health_off || state->pet_state == PET_STATE_SLEEPING) {
+  if (state->health_off || state->on_break || state->pet_state == PET_STATE_SLEEPING) {
     return false;
   }
   const int32_t left = state->is_dead ? state->resurrection_goal - state->resurrection_progress

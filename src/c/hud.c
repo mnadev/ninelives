@@ -383,9 +383,11 @@ void hud_draw_panel(GContext *ctx, const GameState *state) {
     prv_draw_lives(ctx, GPoint(badge_x, LIVES_Y), state->cat_count);
   }
 
-  // Row 2 without a step count: no bar to fill, so ask instead.
-  if (state->health_off && !dead) {
-    prv_draw_text(ctx, "IS HEALTH ON?", label_font,
+  // Row 2 on a break, or without a step count to fill the bar: a word instead.
+  const char *note = state->on_break ? "ON A BREAK"
+                     : (state->health_off && !dead ? "IS HEALTH ON?" : NULL);
+  if (note) {
+    prv_draw_text(ctx, note, label_font,
                   PBL_IF_ROUND_ELSE(GRect(0, GOAL_Y, SCREEN_W, 24),
                                     GRect(PANEL_PAD, GOAL_Y, SCREEN_W - 2 * PANEL_PAD, 24)),
                   PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft),

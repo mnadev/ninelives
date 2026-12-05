@@ -30,6 +30,11 @@
 #define PERSIST_KEY_ANIMATION 17
 // 18-25 belong to the weather store (weather.h).
 #define PERSIST_KEY_STREAK 26
+// The break setting, and the day keys of the last break's first and last
+// days (the last is absent while it's on).
+#define PERSIST_KEY_PAUSED 27
+#define PERSIST_KEY_PAUSE_FROM 28
+#define PERSIST_KEY_PAUSE_THROUGH 29
 
 typedef enum {
   CAT_BREED_ORANGE = 0,
@@ -66,6 +71,8 @@ typedef struct {
   int active_end;
   // Off leaves the scene still until a tap.
   bool animate_every_minute;
+  // On a break no day is judged: cats neither leave nor join.
+  bool paused;
 } GameSettings;
 
 typedef struct {
@@ -95,6 +102,8 @@ typedef struct {
   // Days in a row the goal was reached: the run through yesterday, and today
   // once its goal is met.
   int streak;
+  // A break is on: the cats rest and today isn't judged.
+  bool on_break;
 } GameState;
 
 void game_init(void);

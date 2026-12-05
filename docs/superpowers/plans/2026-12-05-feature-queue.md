@@ -54,13 +54,13 @@
 - Consumes: Task 1's streak.
 - Produces: `GameSettings.paused` (bool); `GameState.on_break` (bool); `PERSIST_KEY_PAUSED 27`, `PERSIST_KEY_PAUSE_FROM 28`, `PERSIST_KEY_PAUSE_THROUGH 29`; message key `Paused`.
 
-- [ ] Failing tests: `test_break_keeps_the_cats`, `test_break_switched_off_this_morning_covers_yesterday`, `test_break_switched_on_tonight_covers_today`, `test_break_freezes_the_streak`, `test_break_across_new_year` (on Dec 30, off Jan 2, catch-up on Jan 3 skips Dec 30-Jan 2), `test_weather_message_leaves_a_break_alone`, `test_empty_day_costs_no_cat` (complete 0-step day: cat count and smart level unchanged), `test_cats_rest_on_a_break` (pace never distressed, `on_break` true, no live reward at the goal).
-- [ ] Run — fail.
-- [ ] Implement: `prv_on_break(int day)` from the setting and the two keys; `prv_judge_day` returns early on a break day and on a complete 0-step day (streak → 0 for the latter); the catch-up's unknown days don't reset the streak on break days; switching on sets FROM = today and clears THROUGH, switching off sets THROUGH = today; live reward/revive skipped on a break; pace LAZY on a break.
-- [ ] Run — green.
-- [ ] Settings page: "Take a break" select (Off/On) in the Goal section with the description from the spec; `Paused` in messageKeys. Panel row 2 "ON A BREAK"; bubble "resting". Demo scene on a break.
-- [ ] Builds clean; screenshots on four platforms; send `Paused=1` on basalt (`pebble send-app-message --int 10013=1`) and check the panel.
-- [ ] Commit "Let a break pause the game, and spare days the watch counted nothing." and push.
+- [x] Failing tests: `test_break_keeps_the_cats`, `test_break_switched_off_this_morning_covers_yesterday` (and today counts again), `test_break_switched_on_tonight_covers_today`, `test_break_freezes_the_streak`, `test_long_break_keeps_the_streak`, `test_break_across_new_year` (on Dec 30, off Jan 2: Dec 30-Jan 1 skipped, Jan 2 judged), `test_other_messages_leave_a_break_alone` (weather, and a re-save with the break still on), `test_break_days_leave_the_smart_goal_alone`, `test_empty_day_costs_no_cat` (complete 0-step day: cat count and smart level unchanged), `test_cats_rest_on_a_break` (pace never distressed, `on_break` true, no live reward at the goal).
+- [x] Run — fail.
+- [x] Implement: `prv_on_break(int day)` from the setting and the two keys; `prv_judge_day` returns early on a break day and on a complete 0-step day (streak → 0 for the latter); the catch-up's unknown days don't reset the streak on break days; switching on sets FROM = today and clears THROUGH, switching off sets THROUGH = today; live reward/revive skipped on a break; pace LAZY on a break.
+- [x] Run — green.
+- [x] Settings page: "Take a break" select (Off/On) in the Goal section with the description from the spec; `Paused` in messageKeys. Panel row 2 "ON A BREAK"; bubble "resting". Demo scene on a break.
+- [x] Builds clean; screenshots on four platforms; send `Paused=1` on basalt (`pebble send-app-message --int 10013=1`) and check the panel.
+- [x] Commit "Let a break pause the game, and spare days the watch counted nothing." and push.
 
 ### Task 3: Overnight news
 

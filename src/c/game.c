@@ -38,6 +38,10 @@ static bool s_quiet_history;
 static int s_quiet_history_day = -1;
 // Days in a row the goal was reached, up to the last day judged.
 static int s_streak;
+// The day keys of the last break's first day and of the day before it was
+// switched off; -1 for none, and the second while it's still on.
+static int s_break_from = -1;
+static int s_break_through = -1;
 
 // --- Settings ---------------------------------------------------------------
 
@@ -71,6 +75,7 @@ static void prv_load_settings(void) {
     .active_start = prv_read_int_or(PERSIST_KEY_ACTIVE_START, DEFAULT_ACTIVE_START),
     .active_end = prv_read_int_or(PERSIST_KEY_ACTIVE_END, DEFAULT_ACTIVE_END),
     .animate_every_minute = prv_read_int_or(PERSIST_KEY_ANIMATION, 1) != 0,
+    .paused = prv_read_int_or(PERSIST_KEY_PAUSED, 0) != 0,
   };
   prv_sanitize_settings(&s_settings);
 }
@@ -82,6 +87,7 @@ static void prv_save_settings(void) {
   persist_write_int(PERSIST_KEY_ACTIVE_START, s_settings.active_start);
   persist_write_int(PERSIST_KEY_ACTIVE_END, s_settings.active_end);
   persist_write_int(PERSIST_KEY_ANIMATION, s_settings.animate_every_minute);
+  persist_write_int(PERSIST_KEY_PAUSED, s_settings.paused);
 }
 
 // Data written by 1.x can hold garbage settings and a goal cached at 30x the
@@ -117,6 +123,35 @@ static bool prv_in_rollover_grace(void) {
 
 int game_get_day_number(void) {
   return prv_day_key(time(NULL));
+}
+
+// --- Breaks -----------------------------------------------------------------
+
+// A break covers whole days: from the one it was switched on through the day
+// before it was switched off, so it spares the day it starts and leaves the
+// day it ends to count.
+static bool prv_on_break(int day) {
+  if (s_break_from < 0 || day < s_break_from) {
+    return false;
+  }
+  return s_settings.paused || day <= s_break_through;
+}
+
+// Switched on again before the last break's days were all judged, a break
+// carries that one on so they stay covered.
+static void prv_switch_break(bool on) {
+  if (on) {
+    if (s_break_from < 0
+        || s_break_through < prv_read_int_or(PERSIST_KEY_LAST_EVAL_DAY, -1)) {
+      s_break_from = game_get_day_number();
+    }
+    s_break_through = -1;
+    persist_write_int(PERSIST_KEY_PAUSE_FROM, s_break_from);
+    persist_delete(PERSIST_KEY_PAUSE_THROUGH);
+  } else {
+    s_break_through = prv_day_key(prv_shift_midnight(time_start_of_today(), -1));
+    persist_write_int(PERSIST_KEY_PAUSE_THROUGH, s_break_through);
+  }
 }
 
 // --- Goal -------------------------------------------------------------------
@@ -184,8 +219,10 @@ static int32_t prv_smart_goal(time_t day_start) {
   for (int offset = 1; offset <= SMART_HISTORY_DAYS; offset++) {
     const time_t start = prv_shift_midnight(day_start, -offset);
     const time_t end = prv_shift_midnight(day_start, 1 - offset);
-    if (!(health_service_metric_accessible(HealthMetricStepCount, start, end)
-          & HealthServiceAccessibilityMaskAvailable)) {
+    // Days on a break say nothing about a typical day.
+    if (prv_on_break(prv_day_key(start))
+        || !(health_service_metric_accessible(HealthMetricStepCount, start, end)
+             & HealthServiceAccessibilityMaskAvailable)) {
       continue;
     }
     const int32_t steps = (int32_t)health_service_sum(HealthMetricStepCount, start, end);
@@ -319,6 +356,11 @@ static void prv_judge_day(int day, time_t day_start, int32_t steps, bool complet
     return;
   }
   prv_set_streak(steps >= goal ? s_streak + 1 : 0);
+  // Not a single step: the watch was off the wrist all day, or Health was
+  // off. That ends a run but costs no cat, and leaves the smart goal alone.
+  if (steps == 0) {
+    return;
+  }
   if (s_state.is_dead) {
     if (steps < RESURRECTION_STEPS) {
       return;
@@ -354,14 +396,16 @@ static void prv_on_day_change(void) {
   // Nothing to judge on the very first run.
   if (last_eval >= 0) {
     const time_t today_start = time_start_of_today();
-    // Days before the week caught up on went unseen, so no run spans them.
-    if (last_eval < prv_day_key(prv_shift_midnight(today_start, -MAX_CATCHUP_DAYS))) {
+    // Days before the week caught up on went unseen, so no run spans them,
+    // unless a break covered them. The face was off, so nobody switched it.
+    const int unseen = prv_day_key(prv_shift_midnight(today_start, -MAX_CATCHUP_DAYS - 1));
+    if (last_eval <= unseen && !prv_on_break(unseen)) {
       prv_set_streak(0);
     }
     for (int offset = -MAX_CATCHUP_DAYS; offset < 0; offset++) {
       const time_t start = prv_shift_midnight(today_start, offset);
       const int day = prv_day_key(start);
-      if (day < last_eval) {
+      if (day < last_eval || prv_on_break(day)) {
         continue;
       }
       const time_t end = prv_shift_midnight(today_start, offset + 1);
@@ -404,8 +448,9 @@ static float prv_get_pace_fraction(void) {
 // The cat's mood follows how the day is going against the steps it needs.
 static PetState prv_pace_state(void) {
   s_state.expected_steps = (int32_t)((float)s_state.survival_steps * prv_get_pace_fraction());
-  // Without a step count the cats can't tell you're behind, so they just sit.
-  if (s_state.health_off) {
+  // Without a step count the cats can't tell you're behind, and on a break
+  // they don't ask; either way they just sit.
+  if (s_state.health_off || s_state.on_break) {
     return PET_STATE_LAZY;
   }
   if (s_state.expected_steps <= 0 || s_state.steps >= s_state.expected_steps) {
@@ -492,12 +537,14 @@ void game_update(void) {
   // Older watches report charge in 10% steps, so "below 10" would mean empty.
   s_state.is_low_battery = battery.charge_percent <= LOW_BATTERY_THRESHOLD;
 
+  // On a break no cat comes back or joins.
+  s_state.on_break = s_settings.paused;
   if (day_settled) {
     prv_update_snapshot();
-    if (s_state.is_dead && s_state.steps >= RESURRECTION_STEPS) {
+    if (!s_state.on_break && s_state.is_dead && s_state.steps >= RESURRECTION_STEPS) {
       prv_revive(today);
     }
-    if (!s_state.is_dead && s_state.steps >= s_state.step_goal) {
+    if (!s_state.on_break && !s_state.is_dead && s_state.steps >= s_state.step_goal) {
       prv_reward_day(today);
     }
   }
@@ -513,7 +560,8 @@ void game_update(void) {
     s_state.progress = 1.0f;
   }
 
-  s_state.streak = s_streak + (s_state.step_goal > 0 && s_state.steps >= s_state.step_goal);
+  s_state.streak = s_streak + (!s_state.on_break && s_state.step_goal > 0
+                               && s_state.steps >= s_state.step_goal);
   s_state.pace_state = prv_pace_state();
   s_state.pet_state = prv_resolve_pet_state();
 }
@@ -529,6 +577,8 @@ void game_init(void) {
   if (s_streak < 0) {
     s_streak = 0;
   }
+  s_break_from = prv_read_int_or(PERSIST_KEY_PAUSE_FROM, -1);
+  s_break_through = prv_read_int_or(PERSIST_KEY_PAUSE_THROUGH, -1);
 
   int cats = 1;
   if (persist_exists(PERSIST_KEY_CAT_COUNT)) {
@@ -578,6 +628,10 @@ bool game_on_settings_received(DictionaryIterator *iter) {
     next.animate_every_minute = value != 0;
     found = true;
   }
+  if (message_int(iter, MESSAGE_KEY_Paused, &value)) {
+    next.paused = value != 0;
+    found = true;
+  }
   // Weather updates arrive every half hour; saving settings and redoing
   // today's goal for each would be wasted work.
   if (!found) {
@@ -585,6 +639,10 @@ bool game_on_settings_received(DictionaryIterator *iter) {
   }
 
   prv_sanitize_settings(&next);
+  // Every save sends every setting; only a change starts or ends a break.
+  if (next.paused != s_settings.paused) {
+    prv_switch_break(next.paused);
+  }
   s_settings = next;
   prv_save_settings();
   prv_invalidate_goal_cache();

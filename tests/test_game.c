@@ -628,7 +628,207 @@ static void test_long_absence_ends_the_streak(void) {
   CHECK_EQ(game_get_state()->streak, 7);
 }
 
+// --- Breaks ---------------------------------------------------------------
+
+static void prv_set_break(bool on) {
+  DictionaryIterator iter;
+  shim_dict_reset(&iter);
+  shim_dict_add_cstring(&iter, MESSAGE_KEY_Paused, on ? "1" : "0");
+  CHECK(game_on_settings_received(&iter));
+}
+
+static void test_break_keeps_the_cats(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+  prv_set_break(true);
+  CHECK(game_get_state()->on_break);
+
+  // A miss costs nothing and a hit earns nothing.
+  shim_set_day_steps(day[0], 1000);
+  shim_set_day_steps(day[1], 9000);
+  shim_set_now(day[2], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->cat_count, 1);
+  CHECK(game_get_state()->on_break);
+}
+
+static void test_break_switched_on_tonight_covers_today(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+
+  shim_set_day_steps(day[0], 1000);
+  shim_set_now(day[0], 22, 0, 0);
+  prv_set_break(true);
+  shim_set_now(day[1], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->cat_count, 1);
+}
+
+// Switched off just after midnight, before yesterday was judged: yesterday is
+// still covered, and today counts again.
+static void test_break_switched_off_this_morning_covers_yesterday(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+  prv_set_break(true);
+
+  shim_set_day_steps(day[0], 1000);
+  shim_set_now(day[1], 0, 1, 0);
+  game_update();
+  prv_set_break(false);
+  CHECK(!game_get_state()->on_break);
+  shim_set_now(day[1], 0, 3, 0);
+  game_update();
+  CHECK_EQ(game_get_state()->cat_count, 1);
+
+  shim_set_day_steps(day[1], 1000);
+  shim_set_now(day[2], 9, 0, 0);
+  game_init();
+  CHECK(game_get_state()->is_dead);
+}
+
+static void test_break_freezes_the_streak(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_STREAK, 4);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+  prv_set_break(true);
+
+  shim_set_day_steps(day[0], 9000);
+  shim_set_day_steps(day[1], 1000);
+  shim_set_day_steps(day[2], 9000);
+  shim_set_now(day[2], 18, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->streak, 4);
+
+  // Back from the break, today's goal counts again.
+  prv_set_break(false);
+  CHECK_EQ(game_get_state()->streak, 5);
+}
+
+// Away longer than the week the face catches up on, with a break on.
+static void test_long_break_keeps_the_streak(void) {
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_STREAK, 6);
+  shim_set_now(shim_day(2026, 6, 1), 12, 0, 0);
+  game_init();
+  prv_set_break(true);
+
+  shim_set_now(shim_day(2026, 6, 12), 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->streak, 6);
+  CHECK_EQ(game_get_state()->cat_count, 1);
+}
+
+// Day numbers jump at the new year; the break's first and last days still
+// cover the days between them.
+static void test_break_across_new_year(void) {
+  prv_use_fixed_goal(8000);
+  const time_t dec30 = shim_day(2026, 12, 30);
+  const time_t jan2 = shim_day(2027, 1, 2);
+  shim_set_now(dec30, 10, 0, 0);
+  game_init();
+  prv_set_break(true);
+
+  shim_set_day_steps(dec30, 1000);
+  shim_set_day_steps(shim_day(2026, 12, 31), 1000);
+  shim_set_day_steps(shim_day(2027, 1, 1), 1000);
+  shim_set_now(jan2, 0, 1, 0);
+  game_update();
+  prv_set_break(false);
+  shim_set_now(jan2, 0, 3, 0);
+  game_update();
+  CHECK_EQ(game_get_state()->cat_count, 1);
+
+  shim_set_day_steps(jan2, 9000);
+  shim_set_now(shim_day(2027, 1, 3), 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->cat_count, 2);
+}
+
+// Weather arrives every half hour and the settings page sends every setting
+// on each save; neither may restart a break that's already on.
+static void test_other_messages_leave_a_break_alone(void) {
+  const time_t *day = prv_days();
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+  const int first_day = game_get_day_number();
+  prv_set_break(true);
+
+  shim_set_now(day[1], 9, 0, 0);
+  game_init();
+  DictionaryIterator iter;
+  shim_dict_reset(&iter);
+  shim_dict_add_int32(&iter, MESSAGE_KEY_WeatherOn, 1);
+  game_on_settings_received(&iter);
+  prv_set_break(true);
+  CHECK(game_get_state()->on_break);
+  CHECK_EQ(persist_read_int(PERSIST_KEY_PAUSE_FROM), first_day);
+}
+
+static void test_cats_rest_on_a_break(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  shim_set_now(day[0], 18, 0, 0);
+  shim_set_day_steps(day[0], 100);
+  game_init();
+  CHECK_EQ(game_get_state()->pace_state, PET_STATE_DISTRESSED);
+
+  prv_set_break(true);
+  CHECK_EQ(game_get_state()->pace_state, PET_STATE_LAZY);
+
+  shim_set_day_steps(day[0], 9000);
+  game_update();
+  CHECK_EQ(game_get_state()->cat_count, 1);
+}
+
+// June 15, 2026 is a Monday.
+static void test_break_days_leave_the_smart_goal_alone(void) {
+  const time_t monday = shim_day(2026, 6, 15);
+  for (int i = 1; i <= 28; i++) {
+    shim_set_day_steps(monday - i * SECONDS_PER_DAY, i <= 21 ? 3000 : 8000);
+  }
+  // Three weeks of short walks with a break on, switched off this morning.
+  shim_set_now(monday - 21 * SECONDS_PER_DAY, 8, 0, 0);
+  game_init();
+  prv_set_break(true);
+  shim_set_now(monday, 8, 0, 0);
+  game_init();
+  prv_set_break(false);
+  CHECK_EQ(game_get_state()->step_goal, 7200);
+}
+
+// The watch off the wrist all day, or Health switched off.
+static void test_empty_day_costs_no_cat(void) {
+  const time_t monday = shim_day(2026, 6, 15);
+  prv_fill_days(monday, 28, 8000);
+  shim_set_now(monday, 8, 0, 0);
+  game_init();
+
+  shim_set_day_steps(monday, 0);
+  shim_set_now(monday + SECONDS_PER_DAY, 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->cat_count, 1);
+  CHECK_EQ(game_get_state()->step_goal, 7200);
+}
+
 static const TestCase TESTS[] = {
+  TEST_CASE(test_break_keeps_the_cats),
+  TEST_CASE(test_break_switched_on_tonight_covers_today),
+  TEST_CASE(test_break_switched_off_this_morning_covers_yesterday),
+  TEST_CASE(test_break_freezes_the_streak),
+  TEST_CASE(test_long_break_keeps_the_streak),
+  TEST_CASE(test_break_across_new_year),
+  TEST_CASE(test_other_messages_leave_a_break_alone),
+  TEST_CASE(test_cats_rest_on_a_break),
+  TEST_CASE(test_break_days_leave_the_smart_goal_alone),
+  TEST_CASE(test_empty_day_costs_no_cat),
   TEST_CASE(test_hit_days_build_a_streak),
   TEST_CASE(test_missed_day_ends_the_streak),
   TEST_CASE(test_empty_day_ends_the_streak),
