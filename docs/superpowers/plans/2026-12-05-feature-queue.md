@@ -1,0 +1,113 @@
+# Feature Queue Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Add a streak counter, breaks, overnight news, a battery saver, heart rate and Pebble Round 2 support to NineLives.
+
+**Architecture:** Game rules (streak, breaks, news, saver state) live in `game.c` and are host-tested; heart rate gets a small `heart.c`, also host-tested through the shim; drawing changes go in `hud.c`/`main.c` and are checked by emulator screenshots; gabbro is a `layout.h` block plus `~gabbro` sprite copies.
+
+**Tech Stack:** Pebble SDK 4.44 (C99), Clay settings page (ES5), Python sprite generator, host tests with the fake SDK in `tests/shim`.
+
+**Spec:** `docs/superpowers/specs/2026-12-05-feature-queue-design.md`
+
+## Global Constraints
+
+- Every platform builds without warnings (the RWX linker note is pre-existing); `./tests/run.sh` stays green.
+- No extra animation time; no animation while asleep, on low battery, with Playtime off, or while the battery saver is on.
+- Nothing new covers the clock digits, the temperature or a cat; date-row items that don't fit are left out.
+- New `messageKeys` go after `TempUnit`: `Paused` 10013, `BatterySaver` 10014, `HeartRate` 10015.
+- New persist keys: STREAK 26, PAUSED 27, PAUSE_FROM 28, PAUSE_THROUGH 29, NEWS 30, NEWS_VALUE 31, NEWS_DAY 32, BATTERY_SAVER 33, HEART_RATE 34.
+- Copy, verbatim: "ON A BREAK", "resting", "they left", "a cat left", "I'm back!", "new cat!", "N days!" (milestones 7, 30, 100, 365; after a tap, any streak ≥ 2).
+- Battery counts as low for the saver at ≤ 20% while not charging; saver weather: refresh 2 h, retry 30 min. Heart rate is fresh for 15 minutes.
+- Each feature is committed and pushed (`git push origin main`) when its task is done.
+
+## Review Focus
+
+- A break switched on and off across midnight while the face isn't running: days between `PAUSE_FROM` and `PAUSE_THROUGH` are skipped by the catch-up (test in Task 2).
+- New year: day keys jump from yday 364 to 0 with year*400; breaks and the long-gap streak reset must compare keys, never subtract them (test in Task 2 crosses Dec 31).
+- Settings messages that only carry weather keys mustn't reset a break's bookkeeping (test in Task 2: a WeatherOn-only message leaves `PAUSE_FROM`).
+- Old storage from before these features (no keys 26-34) reads as: streak 0, no break, no news, saver "when low", heart rate shown (test in Task 1/2/4 init paths).
+- Heart rate on a watch without the sensor: never shown, never errors (test in Task 5).
+
+---
+
+### Task 1: Streak counter
+
+**Files:** Modify `src/c/game.h`, `src/c/game.c`, `src/c/hud.c`, `src/c/hud.h`, `src/c/main.c`, `src/c/demo.c`; test `tests/test_game.c`.
+
+**Interfaces:**
+- Produces: `PERSIST_KEY_STREAK 26`; `GameState.streak` (int: run through yesterday, plus today once met); `hud_draw_status(ctx, now, battery, connected, palette, streak, bpm)` — `bpm` is 0 until Task 5.
+
+- [ ] Write failing tests in `tests/test_game.c`: `test_hit_days_build_a_streak` (two hit days → streak 2 at the next morning, 3 once today's goal is met), `test_missed_day_ends_the_streak`, `test_empty_day_ends_the_streak` (a finished 0-step day), `test_long_absence_ends_the_streak` (face off 10 days).
+- [ ] Run `./tests/run.sh` — those four fail (no `streak` field / wrong values).
+- [ ] Implement in `game.c`: judged hit day → +1, judged miss or unknown day → 0, gap past `MAX_CATCHUP_DAYS` → 0; `streak` in `game_update`; write the key only when it changes.
+- [ ] Run tests — green.
+- [ ] Draw it: a flame `PixelArt` and the number in the date row from 2 up (fit-or-skip, right of the date, left of the icons); bubble phase 2 says `"%d days!"` when today's goal is met and the streak ≥ 2. Demo scene with a 12-day streak.
+- [ ] Builds clean; screenshots on basalt, chalk, emery, diorite: flame shows on rect screens, is left out where it doesn't fit.
+- [ ] Commit "Count the days in a row the goal was reached." and push.
+
+### Task 2: Taking a break, and empty days that cost nothing
+
+**Files:** Modify `src/c/game.h`, `src/c/game.c`, `src/c/hud.c`, `src/c/main.c`, `src/c/demo.c`, `src/pkjs/config.js`, `package.json` (messageKeys); test `tests/test_game.c`.
+
+**Interfaces:**
+- Consumes: Task 1's streak.
+- Produces: `GameSettings.paused` (bool); `GameState.on_break` (bool); `PERSIST_KEY_PAUSED 27`, `PERSIST_KEY_PAUSE_FROM 28`, `PERSIST_KEY_PAUSE_THROUGH 29`; message key `Paused`.
+
+- [ ] Failing tests: `test_break_keeps_the_cats`, `test_break_switched_off_this_morning_covers_yesterday`, `test_break_switched_on_tonight_covers_today`, `test_break_freezes_the_streak`, `test_break_across_new_year` (on Dec 30, off Jan 2, catch-up on Jan 3 skips Dec 30-Jan 2), `test_weather_message_leaves_a_break_alone`, `test_empty_day_costs_no_cat` (complete 0-step day: cat count and smart level unchanged), `test_cats_rest_on_a_break` (pace never distressed, `on_break` true, no live reward at the goal).
+- [ ] Run — fail.
+- [ ] Implement: `prv_on_break(int day)` from the setting and the two keys; `prv_judge_day` returns early on a break day and on a complete 0-step day (streak → 0 for the latter); the catch-up's unknown days don't reset the streak on break days; switching on sets FROM = today and clears THROUGH, switching off sets THROUGH = today; live reward/revive skipped on a break; pace LAZY on a break.
+- [ ] Run — green.
+- [ ] Settings page: "Take a break" select (Off/On) in the Goal section with the description from the spec; `Paused` in messageKeys. Panel row 2 "ON A BREAK"; bubble "resting". Demo scene on a break.
+- [ ] Builds clean; screenshots on four platforms; send `Paused=1` on basalt (`pebble send-app-message --int 10013=1`) and check the panel.
+- [ ] Commit "Let a break pause the game, and spare days the watch counted nothing." and push.
+
+### Task 3: Overnight news
+
+**Files:** Modify `src/c/game.h`, `src/c/game.c`, `src/c/main.c`, `src/c/demo.c`; test `tests/test_game.c`.
+
+**Interfaces:**
+- Produces: `typedef enum { GAME_NEWS_NONE, GAME_NEWS_STREAK, GAME_NEWS_JOINED, GAME_NEWS_BACK, GAME_NEWS_LOST, GAME_NEWS_GONE } GameNews;`, `GameState.news`, `GameState.news_value`, `void game_read_news(void);`, keys 30-32.
+
+- [ ] Failing tests: `test_losing_a_cat_overnight_is_news`, `test_losing_the_last_cat_is_news`, `test_reading_the_news_clears_it`, `test_quiet_night_clears_old_news`, `test_seven_day_streak_is_news`, `test_news_survives_a_restart`, `test_no_news_on_the_first_run`.
+- [ ] Run — fail.
+- [ ] Implement: compare cats and streak before/after the catch-up loop in `prv_on_day_change`; most important change wins; persist with today's day key; load only when the stored day is today.
+- [ ] Run — green.
+- [ ] `main.c`: with news unread and no tap bubble, draw a still bubble with the news text; a tap calls `game_read_news()` before the usual bubble. Demo scenes: a cat left; they left (ghost).
+- [ ] Builds clean; screenshots; check a tap clears it in the real build (send weather-free messages, use `pebble emu-tap`).
+- [ ] Commit "Tell the morning what happened overnight." and push.
+
+### Task 4: Battery saver
+
+**Files:** Modify `src/c/game.h`, `src/c/game.c`, `src/c/weather.c`, `src/c/weather.h`, `src/c/main.c`, `src/pkjs/config.js`, `package.json`; tests `tests/test_game.c`, `tests/test_weather.c`.
+
+**Interfaces:**
+- Produces: `typedef enum { BATTERY_SAVER_OFF, BATTERY_SAVER_WHEN_LOW, BATTERY_SAVER_ALWAYS } BatterySaver;`, `GameSettings.battery_saver`, `GameState.saving_battery`, `void weather_set_saving(bool saving);`, key 33, message key `BatterySaver`.
+
+- [ ] Failing tests: `test_saver_follows_the_setting_and_battery` (off → never; when low → at 20% unplugged only; always → always), `test_saver_defaults_to_when_low`, `test_saving_asks_for_weather_every_two_hours` (refresh at 2 h, retry at 30 min).
+- [ ] Run — fail. Implement. Run — green.
+- [ ] `main.c`: minute animation also needs `!saving_battery`; call `weather_set_saving()` before asking. Settings page select in the Cats section after Playtime.
+- [ ] Builds clean; on basalt `pebble emu-battery --percent 20` and check the minute animation stops.
+- [ ] Commit "Save battery when it runs low: no minute play, weather every two hours." and push.
+
+### Task 5: Heart rate
+
+**Files:** Create `src/c/heart.c`, `src/c/heart.h`, `tests/test_heart.c`; modify `tests/shim/*`, `tests/run.sh`, `src/c/game.h`, `src/c/game.c`, `src/c/hud.c`, `src/c/main.c`, `src/pkjs/config.js`, `package.json`.
+
+**Interfaces:**
+- Produces: `void heart_note_reading(time_t now);`, `int heart_bpm(time_t now, bool show);` (0 = leave out); `GameSettings.show_heart_rate`; key 34; message key `HeartRate`; shim `shim_set_heart_rate(int32_t bpm, bool available)`.
+
+- [ ] Failing tests in `tests/test_heart.c`: `test_fresh_reading_shows`, `test_stale_reading_hides` (16 min), `test_no_sensor_hides`, `test_setting_off_hides`, `test_no_reading_yet_hides`.
+- [ ] Run — fail. Implement `heart.c` (accessibility over the last 15 minutes, `health_service_peek_current_value`). Run — green.
+- [ ] `main.c`: `HealthEventHeartRateUpdate` → `heart_note_reading`, redraw the clock layer. Date row: heart + BPM, winning over the streak when only one fits. Settings page select.
+- [ ] Builds clean; emery screenshot with a heart rate (emulator sensor or demo value).
+- [ ] Commit "Show the heart rate on watches that measure it." and push.
+
+### Task 6: Pebble Round 2 (gabbro)
+
+**Files:** Modify `package.json` (targetPlatforms, far targetPlatforms), `tools/generate_sprites.py`, `src/c/layout.h`, `src/c/sprites.c`, `src/c/demo.c` if needed, `CLAUDE.md`; generated `resources/images/*~gabbro.png`.
+
+- [ ] Generator writes `~gabbro` copies of every 3x image and targets `_far` copies at emery and gabbro; regenerate; existing images unchanged.
+- [ ] `layout.h` gabbro block (round, PX 3, LECO 42 clock, Gothic 18/24 text); `sprites.c` far cats on gabbro too.
+- [ ] Builds clean for all six platforms; every demo scene and Quick View on the gabbro emulator: nothing clipped by the circle, nothing over the clock.
+- [ ] CLAUDE.md lists gabbro. Commit "Run on Pebble Round 2." and push.
