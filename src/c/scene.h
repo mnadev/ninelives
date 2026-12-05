@@ -30,7 +30,11 @@ typedef struct {
 const ScenePalette *scene_palette(SkyPhase phase, WeatherCondition condition);
 
 void scene_init(void);
-// Sky with sun or moon, clouds or stars, then hills and grass. `clock` is the
-// box of the clock's digits, which the sky keeps clear of. Returns the box of
-// the sun or moon, or GRectZero when it isn't drawn.
-GRect scene_draw(GContext *ctx, const SceneInput *in, GRect clock);
+// Where the sun or moon, or in grey weather the cloud in front of it, sits on
+// the sky's arc: GRectZero when it would be behind the clock's digits, whose
+// box is `clock`.
+GRect scene_celestial_rect(const SceneInput *in, GRect clock);
+// Sky with sun or moon, clouds or stars, then hills and grass. The sky keeps
+// clear of `clock`, and the drifting clouds of `label` too: the temperature
+// beside the sun or moon, or GRectZero for none.
+void scene_draw(GContext *ctx, const SceneInput *in, GRect clock, GRect label);

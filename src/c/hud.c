@@ -254,21 +254,27 @@ GRect hud_clock_rect(const struct tm *now) {
   return GRect((SCREEN_W - size.w) / 2, TIME_Y, size.w, TIME_H);
 }
 
-GRect hud_draw_temperature(GContext *ctx, GRect beside, int16_t degrees,
-                           const ScenePalette *palette, GRect clock, GRect avoid,
+GRect hud_temperature_rect(GRect beside, int16_t degrees, GRect clock, GRect avoid,
                            int16_t lowest_bottom) {
   // Room for "-32768" and the two bytes of "°".
   char text[12];
   snprintf(text, sizeof(text), "%d°", degrees);
-  const GFont font = fonts_get_system_font(FONT_STATUS);
-  const GRect box = sky_label_rect(beside, prv_text_size(text, font), clock, avoid, lowest_bottom);
+  const GSize size = prv_text_size(text, fonts_get_system_font(FONT_STATUS));
+  const GRect box = sky_label_rect(beside, size, clock, avoid, lowest_bottom);
   if (box.size.w == 0) {
     return GRectZero;
   }
-  prv_draw_on_sky(ctx, text, font, GRect(box.origin.x, box.origin.y, box.size.w + 2, box.size.h),
-                  GTextAlignmentLeft, palette->text_shadow, 1);
   // With its one-pixel shadow.
   return GRect(box.origin.x, box.origin.y, box.size.w + 1, box.size.h + 1);
+}
+
+void hud_draw_temperature(GContext *ctx, GRect box, int16_t degrees,
+                          const ScenePalette *palette) {
+  char text[12];
+  snprintf(text, sizeof(text), "%d°", degrees);
+  prv_draw_on_sky(ctx, text, fonts_get_system_font(FONT_STATUS),
+                  GRect(box.origin.x, box.origin.y, box.size.w + 1, box.size.h - 1),
+                  GTextAlignmentLeft, palette->text_shadow, 1);
 }
 
 static GColor prv_bar_color(const GameState *state) {

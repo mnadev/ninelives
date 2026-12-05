@@ -530,15 +530,21 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
       (state->is_dead ? prv_ghost_space().origin.y : prv_cats_top(state, CAT_GEAR_NONE))
           >= digits_bottom,
       true);
-  const GRect sky_body = scene_draw(ctx, &scene, clock);
+  // The temperature beside the sun or moon is placed before the sky is drawn,
+  // so the drifting clouds can keep off it.
   GRect label = GRectZero;
-  if (weather.current && sky_body.size.w) {
+  const GRect sky_body = weather.current ? scene_celestial_rect(&scene, clock) : GRectZero;
+  if (sky_body.size.w) {
     // Above the tallest cat, hat or umbrella included, and off a dead cat's ghost.
     const int cats_line = prv_cats_top(state, gear) - PX;
-    label = hud_draw_temperature(ctx, sky_body, weather.degrees,
-                                 scene_palette(scene.sky.phase, scene.condition), clock,
+    label = hud_temperature_rect(sky_body, weather.degrees, clock,
                                  state->is_dead ? prv_ghost_space() : GRectZero,
                                  cats_line < SKY_LABEL_LOWEST_Y ? cats_line : SKY_LABEL_LOWEST_Y);
+  }
+  scene_draw(ctx, &scene, clock, label);
+  if (label.size.w) {
+    hud_draw_temperature(ctx, label, weather.degrees,
+                         scene_palette(scene.sky.phase, scene.condition));
   }
 
   hud_draw_panel(ctx, state);

@@ -290,10 +290,9 @@ static void prv_draw_stars(GContext *ctx, bool twinkle, GRect clock) {
   }
 }
 
-// Draws `art` centred on a point along the sky arc, `t` from 0 (rising) to
-// 1000 (setting), and returns where it went: GRectZero when the clock hides it.
-static GRect prv_draw_on_arc(GContext *ctx, PixelArt art, int t_permille,
-                             const PixelInk *inks, int ink_count, GRect clock) {
+// Where `art` goes, centred on a point along the sky arc, `t` from 0 (rising)
+// to 1000 (setting): GRectZero when the clock hides it.
+static GRect prv_arc_rect(PixelArt art, int t_permille, GRect clock) {
   const GSize size = pixel_size(art, PX);
   const int lift = (HORIZON_Y - ZENITH_Y) * 4 * t_permille / 1000 * (1000 - t_permille) / 1000;
   const int cx = t_permille * SCREEN_W / 1000;
@@ -302,7 +301,6 @@ static GRect prv_draw_on_arc(GContext *ctx, PixelArt art, int t_permille,
   if (prv_behind_clock(art, origin, clock)) {
     return GRectZero;
   }
-  pixel_draw(ctx, art, origin, PX, inks, ink_count);
   return GRect(origin.x, origin.y, size.w, size.h);
 }
 
@@ -321,32 +319,47 @@ static void prv_cloud_inks(const SceneInput *in, PixelInk inks[2]) {
 #endif
 }
 
-// The sun or moon, or in grey weather the cloud in front of it. Returns its
-// box for the temperature to sit beside.
-static GRect prv_draw_celestial(GContext *ctx, const SceneInput *in, GRect clock) {
-  const SkyState *sky = &in->sky;
+// The sun or moon, or in grey weather the cloud in front of it. Chosen with
+// ifs: the SDK's GCC 4.7 folds a ?: between two PIXEL_ART literals into always
+// using the second one.
+static PixelArt prv_celestial_art(const SceneInput *in) {
   if (prv_covered(in->condition)) {
-    PixelInk inks[2];
-    prv_cloud_inks(in, inks);
-    return prv_draw_on_arc(ctx, PIXEL_ART(CLOUD), sky->arc_permille, inks, 2, clock);
+    return PIXEL_ART(CLOUD);
   }
-  if (sky->sun_up) {
+  if (in->sky.sun_up) {
+    return PIXEL_ART(SUN);
+  }
+  return PIXEL_ART(MOON);
+}
+
+GRect scene_celestial_rect(const SceneInput *in, GRect clock) {
+  return prv_arc_rect(prv_celestial_art(in), in->sky.arc_permille, clock);
+}
+
+static void prv_draw_celestial(GContext *ctx, const SceneInput *in, GRect clock) {
+  const GRect rect = scene_celestial_rect(in, clock);
+  if (rect.size.w == 0) {
+    return;
+  }
+  PixelInk inks[2];
+  int ink_count = 2;
+  if (prv_covered(in->condition)) {
+    prv_cloud_inks(in, inks);
+  } else if (in->sky.sun_up) {
 #ifdef PBL_COLOR
     // A low sun glows orange.
-    const bool low = sky->phase != SKY_DAY;
-    const PixelInk inks[] = {
-      { 'o', low ? GColorOrange : GColorChromeYellow },
-      { 'y', low ? GColorRajah : GColorYellow },
-    };
+    const bool low = in->sky.phase != SKY_DAY;
+    inks[0] = (PixelInk){ 'o', low ? GColorOrange : GColorChromeYellow };
+    inks[1] = (PixelInk){ 'y', low ? GColorRajah : GColorYellow };
 #else
-    const PixelInk inks[] = { { 'o', GColorWhite }, { 'y', GColorBlack } };
+    inks[0] = (PixelInk){ 'o', GColorWhite };
+    inks[1] = (PixelInk){ 'y', GColorBlack };
 #endif
-    return prv_draw_on_arc(ctx, PIXEL_ART(SUN), sky->arc_permille, inks, ARRAY_LENGTH(inks),
-                           clock);
+  } else {
+    inks[0] = (PixelInk){ 'm', PBL_IF_COLOR_ELSE(GColorPastelYellow, GColorWhite) };
+    ink_count = 1;
   }
-  const PixelInk inks[] = { { 'm', PBL_IF_COLOR_ELSE(GColorPastelYellow, GColorWhite) } };
-  return prv_draw_on_arc(ctx, PIXEL_ART(MOON), sky->arc_permille, inks, ARRAY_LENGTH(inks),
-                         clock);
+  pixel_draw(ctx, prv_celestial_art(in), rect.origin, PX, inks, ink_count);
 }
 
 #ifdef PBL_COLOR
@@ -373,7 +386,17 @@ static int prv_cloud_count(const SceneInput *in) {
   return in->sky.phase == SKY_DAY ? 2 : 0;
 }
 
-static void prv_draw_clouds(GContext *ctx, const SceneInput *in, GRect clock) {
+// Whether `art` at `origin` would cover any of `box`.
+static bool prv_covers(PixelArt art, GPoint origin, GRect box) {
+  const GSize size = pixel_size(art, PX);
+  return box.size.w > 0 && box.size.h > 0
+      && origin.x < box.origin.x + box.size.w && box.origin.x < origin.x + size.w
+      && origin.y < box.origin.y + box.size.h && box.origin.y < origin.y + size.h;
+}
+
+// Clouds drift behind neither the clock nor the temperature at `label`: white
+// digits on a white cloud would be lost.
+static void prv_draw_clouds(GContext *ctx, const SceneInput *in, GRect clock, GRect label) {
   const PixelArt cloud = PIXEL_ART(CLOUD);
   PixelInk inks[2];
   prv_cloud_inks(in, inks);
@@ -385,7 +408,7 @@ static void prv_draw_clouds(GContext *ctx, const SceneInput *in, GRect clock) {
     const CloudSpot *spot = &CLOUD_SPOTS[i];
     const int col = (drift + wrap * spot->offset_pct / 100 + spot->offset_cols) % wrap - cloud.width;
     const GPoint origin = GPoint(col * PX, rows[spot->row]);
-    if (!prv_behind_clock(cloud, origin, clock)) {
+    if (!prv_behind_clock(cloud, origin, clock) && !prv_covers(cloud, origin, label)) {
       pixel_draw(ctx, cloud, origin, PX, inks, ARRAY_LENGTH(inks));
     }
   }
@@ -521,7 +544,7 @@ static void prv_draw_precipitation(GContext *ctx, const SceneInput *in, GRect cl
   }
 }
 
-GRect scene_draw(GContext *ctx, const SceneInput *in, GRect clock) {
+void scene_draw(GContext *ctx, const SceneInput *in, GRect clock, GRect label) {
   const SkyPhase phase = in->sky.phase;
   const ScenePalette *palette = scene_palette(phase, in->condition);
 
@@ -529,14 +552,15 @@ GRect scene_draw(GContext *ctx, const SceneInput *in, GRect clock) {
   if (phase == SKY_NIGHT && !prv_covered(in->condition)) {
     prv_draw_stars(ctx, in->animating && (in->frame / 2) % 2, clock);
   }
-  const GRect body = prv_draw_celestial(ctx, in, clock);
+  prv_draw_celestial(ctx, in, clock);
 #ifdef PBL_COLOR
-  prv_draw_clouds(ctx, in, clock);
+  prv_draw_clouds(ctx, in, clock, label);
+#else
+  (void)label;
 #endif
   prv_draw_lightning(ctx, in, clock);
   prv_draw_hills(ctx, palette, in->condition == WEATHER_SNOW);
   prv_draw_fog(ctx, in);
   prv_draw_ground(ctx, palette, in->condition == WEATHER_SNOW);
   prv_draw_precipitation(ctx, in, clock);
-  return body;
 }
