@@ -418,22 +418,40 @@ static void prv_draw_hills(GContext *ctx, const ScenePalette *palette, bool snow
       prv_fill(ctx, GRect(col * PX, top, PX, PX), GColorWhite);
     }
 #else
-    (void)snow_caps;
     // Outline only: run down far enough to meet the lower neighbour. Hills
     // carry on past the screen edges rather than dropping to the ground there.
     const int left = col > 0 ? s_hill_height[col - 1] : height;
     const int right = col + 1 < ART_COLS ? s_hill_height[col + 1] : height;
     const int lowest = left < right ? left : right;
-    const int span = lowest < height ? height - lowest : 1;
+    int span = lowest < height ? height - lowest : 1;
+    // Snow lies thick along the tops.
+    if (snow_caps && span < 3) {
+      span = height < 3 ? height : 3;
+    }
     prv_fill(ctx, GRect(col * PX, top, PX, span * PX), GColorWhite);
 #endif
   }
 }
 
-static void prv_draw_ground(GContext *ctx, const ScenePalette *palette) {
+static void prv_draw_ground(GContext *ctx, const ScenePalette *palette, bool snow) {
   const int ground_h = PANEL_Y - HORIZON_LINE_Y;
   prv_fill(ctx, GRect(0, HORIZON_LINE_Y, SCREEN_W, ground_h), palette->grass);
   prv_fill(ctx, GRect(0, HORIZON_LINE_Y, SCREEN_W, PX), palette->grass_light);
+#ifdef PBL_COLOR
+  // The snow palette already whitens the grass.
+  (void)snow;
+#else
+  // Snow on the ground as a speckle that white sprites and the speech bubble
+  // still stand out against.
+  if (snow) {
+    for (int row = 2; row < ground_h / PX - 1; row += 2) {
+      for (int col = (row / 2) % 2; col < ART_COLS; col += 2) {
+        prv_fill(ctx, GRect(col * PX, HORIZON_LINE_Y + row * PX, PX, PX), GColorWhite);
+      }
+    }
+    return;
+  }
+#endif
 
   // Scattered blades of grass, the same every frame.
   const int rows = ground_h / PX;
@@ -518,7 +536,7 @@ GRect scene_draw(GContext *ctx, const SceneInput *in, GRect clock) {
   prv_draw_lightning(ctx, in, clock);
   prv_draw_hills(ctx, palette, in->condition == WEATHER_SNOW);
   prv_draw_fog(ctx, in);
-  prv_draw_ground(ctx, palette);
+  prv_draw_ground(ctx, palette, in->condition == WEATHER_SNOW);
   prv_draw_precipitation(ctx, in, clock);
   return body;
 }
