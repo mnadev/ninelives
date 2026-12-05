@@ -1046,6 +1046,17 @@
     "capabilities": [
       "configurable",
       "health"
+    ],
+    "usesPermissions": [
+      "Location",
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "api.open-meteo.com"
+          ]
+        }
+      }
     ]
   }
 }
