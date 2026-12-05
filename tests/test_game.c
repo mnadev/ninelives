@@ -1,34 +1,7 @@
 // Host-side tests for the NineLives game rules in src/c/game.c.
 // Run with tests/run.sh.
-#include "shim.h"
+#include "check.h"
 #include "game.h"
-
-static int s_checks;
-static int s_failures;
-static int s_test_failures;
-
-#define CHECK(cond)                                                        \
-  do {                                                                     \
-    s_checks++;                                                            \
-    if (!(cond)) {                                                         \
-      s_failures++;                                                        \
-      s_test_failures++;                                                   \
-      printf("    %s:%d: expected %s\n", __FILE__, __LINE__, #cond);       \
-    }                                                                      \
-  } while (0)
-
-#define CHECK_EQ(actual, expected)                                         \
-  do {                                                                     \
-    const long long actual_ = (long long)(actual);                         \
-    const long long expected_ = (long long)(expected);                     \
-    s_checks++;                                                            \
-    if (actual_ != expected_) {                                            \
-      s_failures++;                                                        \
-      s_test_failures++;                                                   \
-      printf("    %s:%d: %s is %lld, expected %lld\n", __FILE__, __LINE__, \
-             #actual, actual_, expected_);                                 \
-    }                                                                      \
-  } while (0)
 
 static const time_t *prv_days(void) {
   static time_t days[6];
@@ -589,13 +562,6 @@ static void test_denied_health_permission_is_reported(void) {
   CHECK(game_get_state()->health_off);
 }
 
-typedef struct {
-  const char *name;
-  void (*fn)(void);
-} TestCase;
-
-#define TEST_CASE(fn) { #fn, fn }
-
 static const TestCase TESTS[] = {
   TEST_CASE(test_settings_sent_as_strings_are_parsed),
   TEST_CASE(test_settings_sent_as_integers_are_parsed),
@@ -636,20 +602,5 @@ static const TestCase TESTS[] = {
 };
 
 int main(void) {
-  setenv("TZ", "UTC", 1);
-  tzset();
-
-  int failed_tests = 0;
-  const int count = (int)(sizeof(TESTS) / sizeof(TESTS[0]));
-  for (int i = 0; i < count; i++) {
-    shim_reset();
-    s_test_failures = 0;
-    TESTS[i].fn();
-    printf("%s %s\n", s_test_failures ? "FAIL" : "ok  ", TESTS[i].name);
-    if (s_test_failures) {
-      failed_tests++;
-    }
-  }
-  printf("\n%d tests, %d checks, %d failed tests\n", count, s_checks, failed_tests);
-  return failed_tests ? 1 : 0;
+  return run_tests(TESTS, (int)(sizeof(TESTS) / sizeof(TESTS[0]))) ? 1 : 0;
 }

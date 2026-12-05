@@ -1,10 +1,15 @@
 #!/bin/sh
-# Builds and runs the host-side game rule tests.
+# Builds and runs the host-side tests.
 set -e
 cd "$(dirname "$0")/.."
 mkdir -p build/tests
-cc -std=gnu99 -Wall -Wextra -Wno-unused-parameter \
-  -Itests/shim -Isrc/c \
-  tests/test_game.c tests/shim/pebble_shim.c src/c/game.c src/c/message.c \
+CC_FLAGS="-std=gnu99 -Wall -Wextra -Wno-unused-parameter -Itests/shim -Isrc/c"
+cc $CC_FLAGS tests/test_game.c tests/shim/pebble_shim.c src/c/game.c src/c/message.c \
   -o build/tests/test_game
-./build/tests/test_game
+cc $CC_FLAGS tests/test_sky.c tests/shim/pebble_shim.c src/c/sky.c \
+  -o build/tests/test_sky
+
+status=0
+./build/tests/test_game || status=1
+./build/tests/test_sky || status=1
+exit $status

@@ -1,14 +1,7 @@
 #pragma once
 
 #include <pebble.h>
-
-typedef enum {
-  SKY_NIGHT = 0,
-  SKY_DAWN,
-  SKY_DAY,
-  SKY_DUSK,
-  NUM_SKY_PHASES
-} SkyPhase;
+#include "sky.h"
 
 typedef struct {
   GColor sky_top;

@@ -30,6 +30,26 @@
 typedef int32_t status_t;
 #define S_SUCCESS 0
 
+// Geometry, as the SDK defines it.
+typedef struct GPoint {
+  int16_t x;
+  int16_t y;
+} GPoint;
+#define GPoint(x, y) ((GPoint){ (x), (y) })
+
+typedef struct GSize {
+  int16_t w;
+  int16_t h;
+} GSize;
+#define GSize(w, h) ((GSize){ (w), (h) })
+
+typedef struct GRect {
+  GPoint origin;
+  GSize size;
+} GRect;
+#define GRect(x, y, w, h) ((GRect){ { (x), (y) }, { (w), (h) } })
+#define GRectZero GRect(0, 0, 0, 0)
+
 #define APP_LOG_LEVEL_ERROR 1
 #define APP_LOG_LEVEL_WARNING 50
 #define APP_LOG_LEVEL_INFO 100
