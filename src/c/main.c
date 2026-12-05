@@ -220,6 +220,19 @@ static CatGear prv_gear(const WeatherNow *weather) {
   }
 }
 
+// The top of the tallest cat on the grass wearing `gear`, whatever its pose.
+static int prv_cats_top(const GameState *state, CatGear gear) {
+  int top = SCREEN_H;
+  for (int i = 0; i < state->cat_count && i < MAX_CATS; i++) {
+    const int lane = s_cats[i].back ? LANE_BACK_Y : LANE_FRONT_Y;
+    const int cat_top = lane - sprites_cat_reach(i, gear);
+    if (cat_top < top) {
+      top = cat_top;
+    }
+  }
+  return top;
+}
+
 // The smallest box holding both `a` and `b`.
 static GRect prv_union(GRect a, GRect b) {
   const int left = a.origin.x < b.origin.x ? a.origin.x : b.origin.x;
@@ -396,35 +409,33 @@ static int prv_clamp(int value, int low, int high) {
   return value < low ? low : (value > high ? high : value);
 }
 
-// Above the speaker when there's room under the clock, otherwise beside it.
-static void prv_draw_bubble(GContext *ctx, GRect speaker, const char *text, int clock_bottom) {
+// Above the speaker when there's room under the clock and off the
+// temperature's `label`, otherwise beside it, its tail pointing at the speaker.
+static void prv_draw_bubble(GContext *ctx, GRect speaker, const char *text, int clock_bottom,
+                            GRect label) {
   const GFont font = fonts_get_system_font(FONT_BUBBLE);
   const GSize text_size = graphics_text_layout_get_content_size(
       text, font, GRect(0, 0, SCREEN_W, 40), GTextOverflowModeFill, GTextAlignmentCenter);
-  const int w = (text_size.w + 6 * PX) / PX * PX;
-  const int h = (text_size.h + 2 * PX) / PX * PX;
-  const int center_x = speaker.origin.x + speaker.size.w / 2;
+  const GSize size = GSize((text_size.w + 6 * PX) / PX * PX, (text_size.h + 2 * PX) / PX * PX);
+  const GRect box = sky_bubble_rect(speaker, size, clock_bottom, label);
+  const int bottom = box.origin.y + box.size.h;
 
-  int x;
-  int y = speaker.origin.y - h - PX;
   GRect tail;
-  if (y >= clock_bottom) {
-    x = prv_clamp(center_x - w / 2, 2 * PX, SCREEN_W - 2 * PX - w);
-    tail = GRect(prv_clamp(center_x, x + 2 * PX, x + w - 3 * PX), y + h, PX, PX);
+  if (bottom <= speaker.origin.y) {
+    const int center_x = speaker.origin.x + speaker.size.w / 2;
+    tail = GRect(prv_clamp(center_x, box.origin.x + 2 * PX, box.origin.x + box.size.w - 3 * PX),
+                 bottom, PX, PX);
   } else {
-    const bool right = speaker.origin.x + speaker.size.w + PX + w <= SCREEN_W - 2 * PX;
-    x = prv_clamp(right ? speaker.origin.x + speaker.size.w + PX : speaker.origin.x - PX - w,
-                  2 * PX, SCREEN_W - 2 * PX - w);
-    y = speaker.origin.y < clock_bottom ? clock_bottom : speaker.origin.y;
-    tail = GRect(right ? x - PX : x + w, y + h - 2 * PX, PX, PX);
+    const bool right = box.origin.x >= speaker.origin.x + speaker.size.w;
+    tail = GRect(right ? box.origin.x - PX : box.origin.x + box.size.w, bottom - 2 * PX, PX, PX);
   }
 
   graphics_context_set_fill_color(ctx, GColorWhite);
-  graphics_fill_rect(ctx, GRect(x, y, w, h), PX * 2, GCornersAll);
+  graphics_fill_rect(ctx, box, PX * 2, GCornersAll);
   graphics_fill_rect(ctx, tail, 0, GCornerNone);
   graphics_context_set_text_color(ctx, GColorBlack);
-  graphics_draw_text(ctx, text, font, GRect(x, y - 1, w, h), GTextOverflowModeFill,
-                     GTextAlignmentCenter, NULL);
+  graphics_draw_text(ctx, text, font, GRect(box.origin.x, box.origin.y - 1, box.size.w, box.size.h),
+                     GTextOverflowModeFill, GTextAlignmentCenter, NULL);
 }
 
 // --- Drawing ----------------------------------------------------------------
@@ -453,18 +464,21 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
   clock.origin.y += clock_dy;
 
   CatGear gear = state->is_dead ? CAT_GEAR_NONE : prv_gear(&weather);
-  // A Timeline Quick View can bring the clock down to the cats' heads; then
-  // they go without hats and umbrellas rather than wear them behind it.
-  if (CATS_TOP_Y - sprites_gear_rise(gear) < clock.origin.y + clock.size.h) {
+  // A Timeline Quick View can bring the clock's digits down to the cats'
+  // heads; then they go without hats and umbrellas rather than wear them
+  // behind the digits.
+  if (prv_cats_top(state, gear) < clock.origin.y + TIME_DIGITS_H) {
     gear = CAT_GEAR_NONE;
   }
   const GRect sky_body = scene_draw(ctx, &scene, clock);
+  GRect label = GRectZero;
   if (weather.current && sky_body.size.w) {
     // Above the tallest cat, hat or umbrella included, and off a dead cat's ghost.
-    hud_draw_temperature(ctx, sky_body, weather.degrees,
-                         scene_palette(scene.sky.phase, scene.condition), clock,
-                         state->is_dead ? prv_ghost_space() : GRectZero,
-                         SKY_LABEL_LOWEST_Y - sprites_gear_rise(gear));
+    const int cats_line = prv_cats_top(state, gear) - PX;
+    label = hud_draw_temperature(ctx, sky_body, weather.degrees,
+                                 scene_palette(scene.sky.phase, scene.condition), clock,
+                                 state->is_dead ? prv_ghost_space() : GRectZero,
+                                 cats_line < SKY_LABEL_LOWEST_Y ? cats_line : SKY_LABEL_LOWEST_Y);
   }
 
   graphics_context_set_compositing_mode(ctx, GCompOpSet);
@@ -478,7 +492,7 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
     char info[16];
     const char *text = phase == 2 && prv_bubble_info(state, info, sizeof(info))
                        ? info : prv_bubble_text(state);
-    prv_draw_bubble(ctx, speaker, text, CLOCK_BOTTOM + clock_dy);
+    prv_draw_bubble(ctx, speaker, text, CLOCK_BOTTOM + clock_dy, label);
   }
 }
 

@@ -130,6 +130,30 @@ static void test_label_keeps_off_the_ghost(void) {
   CHECK_EQ(below.origin.y, 52);
 }
 
+static void test_bubble_sits_above_the_speaker(void) {
+  const GRect r = sky_bubble_rect(GRect(40, 80, 48, 40), GSize(40, 18), 52, GRectZero);
+  CHECK_EQ(r.origin.x, 44);
+  CHECK_EQ(r.origin.y, 60);
+}
+
+// No room above under the clock: beside the speaker, to the left at the edge.
+static void test_bubble_goes_beside_under_the_clock(void) {
+  const GRect right = sky_bubble_rect(GRect(40, 60, 48, 40), GSize(40, 18), 52, GRectZero);
+  CHECK_EQ(right.origin.x, 90);
+  CHECK_EQ(right.origin.y, 60);
+  const GRect left = sky_bubble_rect(GRect(90, 60, 48, 40), GSize(40, 18), 52, GRectZero);
+  CHECK_EQ(left.origin.x, 48);
+  CHECK_EQ(left.origin.y, 60);
+}
+
+// Above an umbrella the bubble would land on the temperature: it goes beside.
+static void test_bubble_keeps_off_the_temperature(void) {
+  const GRect label = GRect(40, 58, 22, 14);
+  const GRect r = sky_bubble_rect(GRect(40, 80, 48, 40), GSize(40, 18), 52, label);
+  CHECK_EQ(r.origin.x, 90);
+  CHECK_EQ(r.origin.y, 80);
+}
+
 static const TestCase TESTS[] = {
   TEST_CASE(test_phases_follow_real_sunrise_and_sunset),
   TEST_CASE(test_sun_and_moon_cross_between_real_times),
@@ -144,6 +168,9 @@ static const TestCase TESTS[] = {
   TEST_CASE(test_label_under_the_clock_moves_below_it),
   TEST_CASE(test_label_with_no_room_is_dropped),
   TEST_CASE(test_label_keeps_off_the_ghost),
+  TEST_CASE(test_bubble_sits_above_the_speaker),
+  TEST_CASE(test_bubble_goes_beside_under_the_clock),
+  TEST_CASE(test_bubble_keeps_off_the_temperature),
 };
 
 int main(void) {

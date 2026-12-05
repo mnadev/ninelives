@@ -24,6 +24,7 @@
 #define STATUS_ICON_Y 6
 #define TIME_Y 12
 #define TIME_H 50
+#define TIME_DIGITS_H 44
 #define GROUND_Y 152
 #define PANEL_Y 176
 #define PANEL_PAD 8
@@ -47,6 +48,7 @@
 #define STATUS_ICON_Y (STATUS_Y + 5)
 #define TIME_Y 22
 #define TIME_H 44
+#define TIME_DIGITS_H 40
 #define GROUND_Y 122
 #define PANEL_Y 140
 // The circle is only this wide at the bar's row.
@@ -73,6 +75,7 @@
 #define STATUS_ICON_Y 3
 #define TIME_Y 8
 #define TIME_H 44
+#define TIME_DIGITS_H 40
 #define GROUND_Y 110
 #define PANEL_Y 128
 #define PANEL_PAD 6
@@ -85,7 +88,8 @@
 #define GOAL_Y (BAR_Y - 5)
 #endif
 
-// Lowest point the clock's digits reach; speech bubbles stay below it.
+// The bottom of the clock's text box; speech bubbles stay below it. The
+// digits and their shadow end TIME_DIGITS_H below TIME_Y, a few pixels higher.
 #define CLOCK_BOTTOM (TIME_Y + TIME_H)
 // While a Timeline Quick View covers the bottom of the screen, the clock moves
 // up this far, pushing the date row off the top, to leave room for the cats.

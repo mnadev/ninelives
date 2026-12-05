@@ -35,3 +35,7 @@ SkyState sky_state(time_t now, int local_minute, const SunTimes *sun);
 // `avoid` (GRectZero for nothing) and anything below `lowest_bottom`;
 // GRectZero when there's no such place.
 GRect sky_label_rect(GRect beside, GSize label, GRect clock, GRect avoid, int16_t lowest_bottom);
+// Where a speech bubble of `size` goes: centred above `speaker` when that
+// stays below `clock_bottom` and off `avoid` (the temperature), otherwise
+// beside it, no higher than `clock_bottom`.
+GRect sky_bubble_rect(GRect speaker, GSize size, int16_t clock_bottom, GRect avoid);

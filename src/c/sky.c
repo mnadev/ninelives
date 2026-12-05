@@ -132,3 +132,21 @@ GRect sky_label_rect(GRect beside, GSize label, GRect clock, GRect avoid, int16_
   }
   return GRect(x, y, label.w, label.h);
 }
+
+static int prv_clamp(int value, int low, int high) {
+  return value < low ? low : (value > high ? high : value);
+}
+
+GRect sky_bubble_rect(GRect speaker, GSize size, int16_t clock_bottom, GRect avoid) {
+  const int center_x = speaker.origin.x + speaker.size.w / 2;
+  const int max_x = SCREEN_W - 2 * PX - size.w;
+  const GRect above = GRect(prv_clamp(center_x - size.w / 2, 2 * PX, max_x),
+                            speaker.origin.y - size.h - PX, size.w, size.h);
+  if (above.origin.y >= clock_bottom && !prv_overlap(above, avoid)) {
+    return above;
+  }
+  const int right_x = speaker.origin.x + speaker.size.w + PX;
+  const int x = right_x + size.w <= SCREEN_W - 2 * PX ? right_x : speaker.origin.x - PX - size.w;
+  return GRect(prv_clamp(x, 2 * PX, max_x),
+               speaker.origin.y < clock_bottom ? clock_bottom : speaker.origin.y, size.w, size.h);
+}

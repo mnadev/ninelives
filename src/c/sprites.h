@@ -53,8 +53,9 @@ GPoint sprites_cat_head(int index, CatPose pose, uint8_t frame, CatFacing facing
 // point, in screen pixels from the image's top-left, that sits on the head.
 // NULL for CAT_GEAR_NONE.
 GBitmap *sprites_gear(int index, CatGear gear, CatFacing facing, GPoint *anchor);
-// How far `gear` can reach above the tallest cat, in screen pixels.
-int sprites_gear_rise(CatGear gear);
+// How far above its lane cat slot `index` can reach in any pose, `gear`
+// included, in screen pixels.
+int sprites_cat_reach(int index, CatGear gear);
 GBitmap *sprites_tombstone(void);
 GBitmap *sprites_ghost(uint8_t frame);
 GBitmap *sprites_butterfly(uint8_t frame);

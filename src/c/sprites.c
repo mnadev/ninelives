@@ -246,15 +246,15 @@ GBitmap *sprites_gear(int index, CatGear gear, CatFacing facing, GPoint *anchor)
   return bitmap;
 }
 
-int sprites_gear_rise(CatGear gear) {
-  switch (gear) {
-    case CAT_GEAR_HAT:
-      return HAT_RISE * PX;
-    case CAT_GEAR_UMBRELLA:
-      return UMBRELLA_RISE * PX;
-    default:
-      return 0;
+int sprites_cat_reach(int index, CatGear gear) {
+  int rise = 0;
+  if (gear == CAT_GEAR_HAT) {
+    rise = HAT_RISE;
+  } else if (gear == CAT_GEAR_UMBRELLA) {
+    rise = UMBRELLA_RISE;
   }
+  // The rises count from the top of the tallest image, CAT_H.
+  return (CAT_H / PX + rise) * prv_scale(index);
 }
 
 GBitmap *sprites_tombstone(void) {
