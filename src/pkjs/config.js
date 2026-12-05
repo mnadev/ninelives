@@ -137,6 +137,43 @@ module.exports = [
     ]
   },
   {
+    type: 'section',
+    items: [
+      {
+        type: 'heading',
+        defaultValue: 'Weather'
+      },
+      {
+        type: 'select',
+        messageKey: 'WeatherOn',
+        defaultValue: '1',
+        label: 'Real weather',
+        description: 'Shows the real weather and moves sunrise and sunset to your location\'s '
+          + 'times.',
+        options: [
+          { value: '1', label: 'On' },
+          { value: '0', label: 'Off' }
+        ]
+      },
+      {
+        type: 'select',
+        messageKey: 'TempUnit',
+        defaultValue: String(require('./weather').defaultUnit(
+          typeof navigator !== 'undefined' ? navigator.language : undefined)),
+        label: 'Temperature',
+        options: [
+          { value: '0', label: '°C' },
+          { value: '1', label: '°F' }
+        ]
+      },
+      {
+        type: 'text',
+        defaultValue: 'Your phone\'s location is sent to Open-Meteo to look up the weather. '
+          + 'Weather data by Open-Meteo.com (CC BY 4.0).'
+      }
+    ]
+  },
+  {
     type: 'submit',
     defaultValue: 'Save'
   }

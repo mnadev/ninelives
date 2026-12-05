@@ -15,4 +15,9 @@ status=0
 ./build/tests/test_game || status=1
 ./build/tests/test_sky || status=1
 ./build/tests/test_weather || status=1
+if command -v node >/dev/null 2>&1; then
+  node tests/test_weather.js || status=1
+else
+  echo "skipped tests/test_weather.js: node isn't installed"
+fi
 exit $status
