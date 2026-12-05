@@ -135,6 +135,11 @@ function fetchAndSend() {
     request.onerror = function() {
       console.log('Weather: request failed');
     };
+    // Rather than wait on a dead connection; the watch asks again in ten minutes.
+    request.timeout = 15000;
+    request.ontimeout = function() {
+      console.log('Weather: Open-Meteo took too long');
+    };
     request.open('GET', forecastUrl(roundCoord(position.coords.latitude),
                                     roundCoord(position.coords.longitude)));
     request.send();

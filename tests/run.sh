@@ -17,8 +17,9 @@ status=0
 ./build/tests/test_weather || status=1
 if command -v node >/dev/null 2>&1; then
   node tests/test_weather.js || status=1
+  node tests/test_index.js || status=1
 else
-  echo "skipped tests/test_weather.js: node isn't installed"
+  echo "skipped tests/test_weather.js and tests/test_index.js: node isn't installed"
 fi
 if python3 -I -c "import PIL" >/dev/null 2>&1; then
   python3 -I tests/test_sprite_anchors.py || status=1

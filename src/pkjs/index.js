@@ -7,17 +7,10 @@ Pebble.addEventListener('ready', function() {
   weather.fetchAndSend();
 });
 
-// The watch asks again every half hour.
+// The watch asks every half hour, and at once when weather is switched on on
+// the settings page. A new unit needs no fetch: the watch converts.
 Pebble.addEventListener('appmessage', function(e) {
   if (e.payload && e.payload.WeatherRequest) {
     weather.fetchAndSend();
-  }
-});
-
-// Clay saves the settings page in its own listener; fetch after it so a new
-// unit, or weather just switched on, shows right away.
-Pebble.addEventListener('webviewclosed', function(e) {
-  if (e && e.response) {
-    setTimeout(weather.fetchAndSend, 1000);
   }
 });
