@@ -245,7 +245,21 @@ static GRect prv_union(GRect a, GRect b) {
                (a_bottom > b_bottom ? a_bottom : b_bottom) - top);
 }
 
-// Draws a cat with its gear on its head; returns the box around both.
+// A sleeping cat's Zzz, over its gear; returns `box` grown to hold it.
+static GRect prv_draw_zzz(GContext *ctx, int index, uint8_t frame, GRect cat, GRect box) {
+  GPoint origin;
+  GBitmap *zzz = sprites_zzz(index, frame, &origin);
+  if (!zzz) {
+    return box;
+  }
+  const GSize size = gbitmap_get_bounds(zzz).size;
+  const GRect rect = GRect(cat.origin.x + origin.x, cat.origin.y + origin.y, size.w, size.h);
+  graphics_draw_bitmap_in_rect(ctx, zzz, rect);
+  return prv_union(box, rect);
+}
+
+// Draws a cat with its gear on its head and, asleep, its Zzz over both;
+// returns the box around them.
 static GRect prv_draw_cat(GContext *ctx, int index, const GameState *state,
                           const GameSettings *settings, CatGear gear) {
   const Cat *cat = &s_cats[index];
@@ -263,18 +277,22 @@ static GRect prv_draw_cat(GContext *ctx, int index, const GameState *state,
   const GRect frame_rect = GRect(cat->x, lane_y - size.h + prv_hop_offset(), size.w, size.h);
   graphics_draw_bitmap_in_rect(ctx, bitmap, frame_rect);
 
+  GRect box = frame_rect;
   GPoint anchor;
   GBitmap *worn = sprites_gear(index, gear, facing, &anchor);
-  if (!worn) {
-    return frame_rect;
+  if (worn) {
+    const GPoint head = sprites_cat_head(index, pose, frame, facing);
+    const GSize worn_size = gbitmap_get_bounds(worn).size;
+    const GRect worn_rect = GRect(frame_rect.origin.x + head.x - anchor.x,
+                                  frame_rect.origin.y + head.y - anchor.y,
+                                  worn_size.w, worn_size.h);
+    graphics_draw_bitmap_in_rect(ctx, worn, worn_rect);
+    box = prv_union(box, worn_rect);
   }
-  const GPoint head = sprites_cat_head(index, pose, frame, facing);
-  const GSize worn_size = gbitmap_get_bounds(worn).size;
-  const GRect worn_rect = GRect(frame_rect.origin.x + head.x - anchor.x,
-                                frame_rect.origin.y + head.y - anchor.y,
-                                worn_size.w, worn_size.h);
-  graphics_draw_bitmap_in_rect(ctx, worn, worn_rect);
-  return prv_union(frame_rect, worn_rect);
+  if (pose == CAT_POSE_SLEEP) {
+    box = prv_draw_zzz(ctx, index, frame, frame_rect, box);
+  }
+  return box;
 }
 
 static void prv_draw_butterfly(GContext *ctx, GRect cat) {

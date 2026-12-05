@@ -401,6 +401,11 @@
   },
   {
     "type": "bitmap",
+    "name": "IMAGE_ZZZ",
+    "file": "images/zzz.png"
+  },
+  {
+    "type": "bitmap",
     "name": "IMAGE_CAT_ORANGE_WALK_0_FAR",
     "file": "images/cat_orange_walk_0_far.png",
     "targetPlatforms": [
@@ -995,6 +1000,14 @@
     "type": "bitmap",
     "name": "IMAGE_GEAR_UMBRELLA_FAR",
     "file": "images/gear_umbrella_far.png",
+    "targetPlatforms": [
+      "emery"
+    ]
+  },
+  {
+    "type": "bitmap",
+    "name": "IMAGE_ZZZ_FAR",
+    "file": "images/zzz_far.png",
     "targetPlatforms": [
       "emery"
     ]

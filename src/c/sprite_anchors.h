@@ -38,3 +38,9 @@ static const ArtPoint UMBRELLA_ANCHOR = { 7, 6 };
 // image, in art pixels.
 #define HAT_RISE 4
 #define UMBRELLA_RISE 4
+
+// Where the Zzz sprite's top-left goes on each sleep frame.
+static const ArtPoint ZZZ_ORIGINS[2] = {
+  { 19, 0 },
+  { 20, 1 },
+};

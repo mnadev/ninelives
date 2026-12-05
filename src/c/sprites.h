@@ -37,6 +37,8 @@ typedef enum {
   SPRITE_SLOT_TOMBSTONE = 2 * MAX_CATS,
   SPRITE_SLOT_GHOST,
   SPRITE_SLOT_BUTTERFLY,
+  SPRITE_SLOT_ZZZ,
+  SPRITE_SLOT_ZZZ_FAR,
   NUM_SPRITE_SLOTS
 } SpriteSlot;
 
@@ -56,6 +58,9 @@ GBitmap *sprites_gear(int index, CatGear gear, CatFacing facing, GPoint *anchor)
 // How far above its lane cat slot `index` can reach in any pose, `gear`
 // included, in screen pixels.
 int sprites_cat_reach(int index, CatGear gear);
+// The Zzz over sleeping cat `index` on `frame`, drawn over its gear; `*origin`
+// is where it goes from the cat image's top-left, in screen pixels.
+GBitmap *sprites_zzz(int index, uint8_t frame, GPoint *origin);
 GBitmap *sprites_tombstone(void);
 GBitmap *sprites_ghost(uint8_t frame);
 GBitmap *sprites_butterfly(uint8_t frame);

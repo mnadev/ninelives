@@ -102,6 +102,9 @@ static const DemoScene SCENES[] = {
   // The speech bubble keeps off the noon temperature above an umbrella.
   { 11, 50, 3900, 8000, 1, PET_STATE_LAZY, PET_STATE_LAZY, 80, false,
     CAT_BREED_ORANGE, false, 1, 0, false, false, WEATHER_RAIN, 11, DEC_SUN },
+  // Sleeping cats in hats, their Zzz floating over them.
+  { 23, 50, 9000, 8000, 3, PET_STATE_SLEEPING, PET_STATE_ENERGETIC, 50, false,
+    CAT_BREED_SIAMESE, false, 0, 0, false, false, WEATHER_SNOW, -4, DEC_SUN },
 };
 
 static unsigned s_index;

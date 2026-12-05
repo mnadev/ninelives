@@ -317,11 +317,22 @@ def make_distressed(frame: int) -> Sprite:
     return s
 
 
-# Zzz positions per sleep frame.
-SLEEP_Z = [
-    [(21, 0), (22, 0), (22, 1), (21, 2), (22, 2), (19, 3), (19, 4)],
-    [(22, 1), (23, 1), (23, 2), (22, 3), (23, 3), (20, 4), (20, 5)],
+# The Zzz over a sleeping cat: a sprite of its own, so it floats over a hat or
+# umbrella, and where its top-left sits on each sleep frame.
+ZZZ = [
+    "..zz",
+    "...z",
+    "..zz",
+    "z...",
+    "z...",
 ]
+ZZZ_ORIGINS = [(19, 0), (20, 1)]
+
+
+def zzz_cells(frame: int) -> list[tuple[int, int]]:
+    """The Zzz's cells on a sleep frame."""
+    ox, oy = ZZZ_ORIGINS[frame]
+    return [(ox + x, oy + y) for y, row in enumerate(ZZZ) for x, ch in enumerate(row) if ch == "z"]
 
 
 def make_sleep(frame: int) -> Sprite:
@@ -340,7 +351,6 @@ def make_sleep(frame: int) -> Sprite:
     s.eyes = ((14, 8), (18, 8))
     s.dots([(14, 8), (15, 8), (18, 8), (19, 8)], "o")
     s.dots([(16, 9), (17, 9)], "n")
-    s.dots(SLEEP_Z[frame], "z")
     return s
 
 
@@ -634,6 +644,11 @@ def write_anchors(cat_anims: dict, mirror_anims: set[str]) -> None:
         "// image, in art pixels.",
         f"#define HAT_RISE {max(0, hat[1] - highest)}",
         f"#define UMBRELLA_RISE {max(0, umbrella[1] - highest)}",
+        "",
+        "// Where the Zzz sprite's top-left goes on each sleep frame.",
+        "static const ArtPoint ZZZ_ORIGINS[2] = {",
+        *[f"  {{ {x}, {y} }}," for x, y in ZZZ_ORIGINS],
+        "};",
     ]
     ANCHORS_PATH.write_text("\n".join(lines) + "\n")
 
@@ -722,13 +737,24 @@ def main() -> None:
                 if scale == 2:
                     far.append(("gear_hat_left.png", mirrored))
 
+        zzz = render(ZZZ, BASE_CHARS, len(ZZZ[0]), scale=scale)
+        save_sprite(zzz, "zzz.png", scale, resources, generated)
+        if scale == 2:
+            far.append(("zzz.png", zzz))
+
     # 1-bit variants for B&W platforms, rendered at base (2x) size.
     for breed in BREEDS:
         cm = charmap_for(breed, bw=True)
         for anim, (count, factory) in cat_anims.items():
             for frame in range(count):
                 filename = f"cat_{breed}_{anim}_{frame}.png"
-                img = render(factory(frame).rows(), cm, GRID_W, scale=2)
+                sprite = factory(frame)
+                if anim == "sleep":
+                    # 1-bit frames keep the Zzz drawn in, inside the halo that
+                    # keeps it off the hills' lines; the Zzz sprite redraws it
+                    # over gear.
+                    sprite.dots(zzz_cells(frame), "z")
+                img = render(sprite.rows(), cm, GRID_W, scale=2)
                 save_bw_variant(img, filename, generated)
                 if anim in mirror_anims:
                     save_bw_variant(img.transpose(Image.FLIP_LEFT_RIGHT),
@@ -750,6 +776,11 @@ def main() -> None:
         if rows is HAT:
             save_bw_variant(img.transpose(Image.FLIP_LEFT_RIGHT), "gear_hat_left.png",
                             generated)
+    # No halo: in the cat art the Zzz touches the ear's outline, and over the
+    # black sky a halo changes nothing.
+    zzz = render(ZZZ, BASE_CHARS, len(ZZZ[0]), scale=2)
+    save_png(zzz, OUT_DIR / "zzz~bw.png")
+    generated["zzz~bw.png"] = zzz
 
     # Smaller back-row cats (and their gear) for emery: the 2x art under a base
     # name with no ~emery sibling, so the SDK ships it as-is. Other platforms

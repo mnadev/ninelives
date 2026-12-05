@@ -257,6 +257,25 @@ int sprites_cat_reach(int index, CatGear gear) {
   return (CAT_H / PX + rise) * prv_scale(index);
 }
 
+GBitmap *sprites_zzz(int index, uint8_t frame, GPoint *origin) {
+  if (index < 0 || index >= MAX_CATS) {
+    return NULL;
+  }
+#ifdef PBL_PLATFORM_EMERY
+  GBitmap *bitmap = prv_far(index) ? prv_load(SPRITE_SLOT_ZZZ_FAR, RESOURCE_ID_IMAGE_ZZZ_FAR)
+                                   : prv_load(SPRITE_SLOT_ZZZ, RESOURCE_ID_IMAGE_ZZZ);
+#else
+  GBitmap *bitmap = prv_load(SPRITE_SLOT_ZZZ, RESOURCE_ID_IMAGE_ZZZ);
+#endif
+  if (!bitmap) {
+    return NULL;
+  }
+  const ArtPoint at = ZZZ_ORIGINS[frame % 2];
+  const int scale = prv_scale(index);
+  *origin = GPoint(at.x * scale, at.y * scale);
+  return bitmap;
+}
+
 GBitmap *sprites_tombstone(void) {
   return prv_load(SPRITE_SLOT_TOMBSTONE, RESOURCE_ID_IMAGE_TOMBSTONE);
 }

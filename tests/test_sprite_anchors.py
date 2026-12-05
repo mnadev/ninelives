@@ -71,6 +71,43 @@ def check_gear(text, failures):
                 failures.append(f"{filename}: anchor ({ax}, {y}) isn't opaque on the bottom row")
 
 
+def pieces(mask):
+    """How many separate pieces an image's opaque cells make, touching corners
+    included."""
+    cells = {(x, y) for y in range(mask.height // SCALE) for x in range(mask.width // SCALE)
+             if opaque(mask, x, y)}
+    count = 0
+    while cells:
+        count += 1
+        stack = [cells.pop()]
+        while stack:
+            x, y = stack.pop()
+            for near in [(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]:
+                if near in cells:
+                    cells.remove(near)
+                    stack.append(near)
+    return count
+
+
+def check_zzz(text, failures):
+    """The sleeping cat's Zzz is a sprite of its own, drawn over its gear: each
+    sleep frame is one piece with no Zzz floating in it, and fits it at its origin."""
+    table = re.search(r"ZZZ_ORIGINS\[[^\]]*\]\s*=\s*\{(.*?)\};", text, re.S)
+    origins = [(int(x), int(y)) for x, y in re.findall(POINT, table.group(1))] if table else []
+    if len(origins) != 2:
+        failures.append(f"expected 2 ZZZ_ORIGINS, found {len(origins)}")
+        return
+    zzz_w = alpha("zzz.png").width // SCALE
+    for frame, (x, y) in enumerate(origins):
+        if x < 0 or y < 0 or x + zzz_w > GRID_W:
+            failures.append(f"ZZZ_ORIGINS[{frame}] ({x}, {y}) puts the Zzz outside the cat image")
+    for breed in BREEDS:
+        for frame in range(2):
+            filename = f"cat_{breed}_sleep_{frame}.png"
+            if pieces(alpha(filename)) != 1:
+                failures.append(f"{filename}: a Zzz is drawn into the cat")
+
+
 def main():
     if not HEADER.exists():
         print(f"FAIL {HEADER.relative_to(ROOT)} doesn't exist")
@@ -84,6 +121,7 @@ def main():
     failures = []
     check_heads(anchors, failures)
     check_gear(text, failures)
+    check_zzz(text, failures)
     for failure in failures:
         print(f"FAIL {failure}")
     if failures:
