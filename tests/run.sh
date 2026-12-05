@@ -20,4 +20,9 @@ if command -v node >/dev/null 2>&1; then
 else
   echo "skipped tests/test_weather.js: node isn't installed"
 fi
+if python3 -I -c "import PIL" >/dev/null 2>&1; then
+  python3 -I tests/test_sprite_anchors.py || status=1
+else
+  echo "skipped tests/test_sprite_anchors.py: Pillow isn't installed"
+fi
 exit $status

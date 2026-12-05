@@ -22,19 +22,39 @@ typedef enum {
   NUM_CAT_POSES
 } CatPose;
 
+// What the cats wear for the weather.
+typedef enum {
+  CAT_GEAR_NONE = 0,
+  CAT_GEAR_HAT,
+  CAT_GEAR_UMBRELLA,
+  NUM_CAT_GEARS
+} CatGear;
+
 // One bitmap is kept per slot and only reloaded when its image changes.
 typedef enum {
   SPRITE_SLOT_CAT_0 = 0,
-  SPRITE_SLOT_TOMBSTONE = MAX_CATS,
+  SPRITE_SLOT_GEAR_0 = MAX_CATS,
+  SPRITE_SLOT_TOMBSTONE = 2 * MAX_CATS,
   SPRITE_SLOT_GHOST,
   SPRITE_SLOT_BUTTERFLY,
   NUM_SPRITE_SLOTS
 } SpriteSlot;
 
 uint8_t sprites_pose_frames(CatPose pose);
+// The way a cat in `pose` faces on screen: poses only drawn facing right
+// ignore `facing`.
+CatFacing sprites_facing(CatPose pose, CatFacing facing);
 // Width in screen pixels that cat slot `index` is drawn at.
 int sprites_cat_width(int index);
 GBitmap *sprites_cat(int index, CatBreed breed, CatPose pose, uint8_t frame, CatFacing facing);
+// The top of the cat's head, in screen pixels from its image's top-left.
+GPoint sprites_cat_head(int index, CatPose pose, uint8_t frame, CatFacing facing);
+// Cat `index`'s hat or umbrella, in that cat's colour; `*anchor` is the
+// point, in screen pixels from the image's top-left, that sits on the head.
+// NULL for CAT_GEAR_NONE.
+GBitmap *sprites_gear(int index, CatGear gear, CatFacing facing, GPoint *anchor);
+// How far `gear` can reach above the tallest cat, in screen pixels.
+int sprites_gear_rise(CatGear gear);
 GBitmap *sprites_tombstone(void);
 GBitmap *sprites_ghost(uint8_t frame);
 GBitmap *sprites_butterfly(uint8_t frame);

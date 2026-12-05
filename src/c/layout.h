@@ -95,7 +95,9 @@
 // Cats stand on two lanes of grass; the back lane is drawn first.
 #define LANE_FRONT_Y (PANEL_Y - 2 * PX)
 #define LANE_BACK_Y (PANEL_Y - 5 * PX)
+// The top of the tallest back-row cat.
+#define CATS_TOP_Y (LANE_BACK_Y - 20 * PX)
 // Text in the sky (the temperature) stays above the tallest back-row cat.
-#define SKY_LABEL_LOWEST_Y (LANE_BACK_Y - 21 * PX)
+#define SKY_LABEL_LOWEST_Y (CATS_TOP_Y - PX)
 // How close cats may walk to the screen edges.
 #define CAT_MARGIN PBL_IF_ROUND_ELSE(12, 2)

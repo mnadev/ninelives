@@ -18,6 +18,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "resources" / "images"
 PREVIEW_PATH = ROOT / "tools" / "preview.png"
+ANCHORS_PATH = ROOT / "src" / "c" / "sprite_anchors.h"
 
 # All colors are valid RGB222 Pebble colors (channels in {0, 85, 170, 255}).
 PALETTE: list[tuple[int, int, int, int]] = [
@@ -37,6 +38,12 @@ PALETTE: list[tuple[int, int, int, int]] = [
     (255, 255, 0, 255),    # 13 yellow
     (0, 170, 0, 255),      # 14 green
     (255, 255, 255, 170),  # 15 translucent white (ghost)
+]
+
+# Gear adds the umbrella's shade, kept out of PALETTE so the other images'
+# files don't change. The watch swaps the red and this per cat.
+GEAR_PALETTE = PALETTE + [
+    (170, 0, 0, 255),      # 16 dark red
 ]
 
 # Shared characters available in every template.
@@ -107,6 +114,8 @@ BW_BREEDS = {
 }
 
 GRID_W = 24
+# The tallest cat image; every image stands on the same line.
+GRID_H = 20
 
 # ---------------------------------------------------------------------------
 # Shapes. Coordinates are in art pixels; a cell is inside a shape when its
@@ -154,6 +163,8 @@ class Sprite:
         self.width = width
         self.height = height
         self.grid = [["."] * width for _ in range(height)]
+        # Top-left corners of the eyes, which place the head anchor.
+        self.eyes: tuple[tuple[int, int], tuple[int, int]] | None = None
 
     def cells(self, shape) -> set[tuple[int, int]]:
         return {(x, y) for y in range(self.height) for x in range(self.width) if shape(x, y)}
@@ -185,6 +196,7 @@ class Sprite:
 def draw_face(sprite: Sprite, eye_l: tuple[int, int], eye_r: tuple[int, int],
               nose: tuple[int, int], blink: bool = False, worried: bool = False) -> None:
     """2x2 eyes (top-left corners given), a 2-pixel nose and a small mouth."""
+    sprite.eyes = (eye_l, eye_r)
     for (ex, ey) in (eye_l, eye_r):
         if blink:
             sprite.dots([(ex, ey + 1), (ex + 1, ey + 1)], "o")
@@ -216,7 +228,7 @@ WALK_FRAMES = 4
 WALK_SWING = [1.6, 0.0, -1.6, 0.0]
 
 
-def make_walk(frame: int) -> list[str]:
+def make_walk(frame: int) -> Sprite:
     s = Sprite(16)
     top = -1.0 if WALK_SWING[frame] == 0.0 else 0.0
     swing = WALK_SWING[frame]
@@ -244,7 +256,7 @@ def make_walk(frame: int) -> list[str]:
     s.paint(ellipse(18.2, 7.0 + top, 2.3, 1.5), "q", within=head)
     eye_y = int(round(3.0 + top))
     draw_face(s, (15, eye_y), (19, eye_y), (17, eye_y + 2))
-    return s.rows()
+    return s
 
 
 def _sitting(frame: int, distressed: bool) -> Sprite:
@@ -286,9 +298,9 @@ def _sitting(frame: int, distressed: bool) -> Sprite:
     return s
 
 
-def make_sit(frame: int) -> list[str]:
+def make_sit(frame: int) -> Sprite:
     """Sitting upright; frame 1 blinks."""
-    return _sitting(frame, distressed=False).rows()
+    return _sitting(frame, distressed=False)
 
 
 # Sweat drop positions (col, row) per distressed frame.
@@ -298,11 +310,11 @@ DISTRESSED_SWEAT = [
 ]
 
 
-def make_distressed(frame: int) -> list[str]:
+def make_distressed(frame: int) -> Sprite:
     """Sitting with ears pinned, worried brows, a frown and sweat drops."""
     s = _sitting(frame, distressed=True)
     s.dots(DISTRESSED_SWEAT[frame], "d")
-    return s.rows()
+    return s
 
 
 # Zzz positions per sleep frame.
@@ -312,7 +324,7 @@ SLEEP_Z = [
 ]
 
 
-def make_sleep(frame: int) -> list[str]:
+def make_sleep(frame: int) -> Sprite:
     """Curled up with the tail wrapped round the front."""
     s = Sprite(14)
     body = s.part(ellipse(11.4, 9.0, 7.6, 4.8))
@@ -324,13 +336,15 @@ def make_sleep(frame: int) -> list[str]:
     s.paint(union(triangle((13.5, 6.4), (13.6, 4.8), (14.8, 5.8)),
                   triangle((18.4, 5.6), (20.0, 4.8), (20.0, 6.4))), "A", within=head)
     s.paint(ellipse(16.9, 10.2, 2.4, 1.4), "q", within=head)
+    # Closed eyes, drawn by hand rather than by draw_face.
+    s.eyes = ((14, 8), (18, 8))
     s.dots([(14, 8), (15, 8), (18, 8), (19, 8)], "o")
     s.dots([(16, 9), (17, 9)], "n")
     s.dots(SLEEP_Z[frame], "z")
-    return s.rows()
+    return s
 
 
-def make_charging(frame: int) -> list[str]:
+def make_charging(frame: int) -> Sprite:
     """Peeking over the edge of a cardboard box; frame 1 sinks a pixel."""
     s = Sprite(20)
     sink = frame
@@ -348,7 +362,7 @@ def make_charging(frame: int) -> list[str]:
     s.part(lambda x, y: 2 <= x <= 21 and 11 <= y <= 19, "x")
     s.dots([(x, 13) for x in range(4, 20)], "y")
     s.dots([(x, 11) for x in range(2, 22)], "o")
-    return s.rows()
+    return s
 
 
 TOMBSTONE = [
@@ -411,6 +425,53 @@ BUTTERFLY = [
     ],
 ]
 
+# ---------------------------------------------------------------------------
+# Gear the cats wear in the weather, facing right and drawn over the cat so
+# that its anchor cell lands on the cat's head anchor. o outline, R colour and
+# Q its shade (each cat's own colours on the watch), W white, H the handle,
+# t the tips of the umbrella's ribs.
+# ---------------------------------------------------------------------------
+
+HAT = [
+    "....oo....",
+    "...oWWo...",
+    "..ooWWoo..",
+    ".oRRRRRRo.",
+    "oRRRRRRQQo",
+    "oWWWWWWWWo",
+    "oooooooooo",
+]
+
+UMBRELLA = [
+    ".....ooooo.....",
+    "...ooRRRRRoo...",
+    ".ooRRRRRRRRRQo.",
+    "oQQoQQoQoQQoQQo",
+    "t..t..tHt..t..t",
+    ".......H.......",
+    ".......H.......",
+]
+
+GEAR_CHARS = {".": 0, "o": 1, "t": 1, "R": 10, "Q": 16, "W": 2, "H": 4}
+# Outline style like the cats; the rib tips would only be noise at 1 bit.
+BW_GEAR_CHARS = {".": 0, "o": 2, "t": 0, "R": 1, "Q": 1, "W": 2, "H": 2}
+
+
+def head_anchor(sprite: Sprite) -> tuple[int, int]:
+    """The top of the head: the topmost filled cell in the column halfway
+    between the eyes (the left of the face's two middle columns)."""
+    (left_x, _), (right_x, _) = sprite.eyes
+    x = (left_x + right_x) // 2
+    return x, next(y for y in range(sprite.height) if sprite.grid[y][x] != ".")
+
+
+def gear_anchor(rows: list[str]) -> tuple[int, int]:
+    """The bottom-row cell that sits on a head anchor: the handle's tip, or
+    the middle of the brim (left of centre, like the heads)."""
+    bottom = rows[-1]
+    x = bottom.index("H") if "H" in bottom else (len(bottom) - 1) // 2
+    return x, len(rows) - 1
+
 
 def build_grid(rows: list[str], width: int, height: int) -> list[str]:
     grid = [row.ljust(width, ".") for row in rows]
@@ -424,15 +485,18 @@ def build_grid(rows: list[str], width: int, height: int) -> list[str]:
     return grid
 
 
-def render(rows: list[str], charmap: dict[str, int], width: int, scale: int = 2) -> Image.Image:
+def render(rows: list[str], charmap: dict[str, int], width: int, scale: int = 2,
+           palette: list[tuple[int, int, int, int]] = PALETTE) -> Image.Image:
     grid = build_grid(rows, width, len(rows))
     h = len(grid)
     img = Image.new("P", (width * scale, h * scale), 0)
     palette_bytes: list[int] = []
-    for color in PALETTE:
+    for color in palette:
         palette_bytes.extend(color[:3])
     palette_bytes.extend([0] * (768 - len(palette_bytes)))
     img.putpalette(palette_bytes)
+    # Copies and mirrored copies keep this, so each file gets its own alpha.
+    img.info["transparency"] = bytes(color[3] for color in palette)
 
     px = img.load()
     for y, row in enumerate(grid):
@@ -449,8 +513,7 @@ def render(rows: list[str], charmap: dict[str, int], width: int, scale: int = 2)
 
 
 def save_png(img: Image.Image, path: Path) -> None:
-    alpha = bytes(c[3] for c in PALETTE)
-    img.save(path, optimize=True, transparency=alpha)
+    img.save(path, optimize=True, transparency=img.info["transparency"])
 
 
 def charmap_for(breed: str | None, bw: bool = False) -> dict[str, int]:
@@ -530,6 +593,51 @@ def save_bw_variant(img: Image.Image, base_filename: str,
     generated[bw_filename] = img
 
 
+def write_anchors(cat_anims: dict, mirror_anims: set[str]) -> None:
+    """Write where each cat image's head is, in sprites.c's CAT_ROW order
+    (each animation's right-facing frames, then its left-facing ones), and
+    where the gear sits on it."""
+    heads = []  # (image, x, y, image height)
+    for anim, (count, factory) in cat_anims.items():
+        sprites = [factory(frame) for frame in range(count)]
+        right = [head_anchor(s) for s in sprites]
+        heads += [(f"{anim}_{frame}", x, y, s.height)
+                  for frame, ((x, y), s) in enumerate(zip(right, sprites))]
+        if anim in mirror_anims:
+            heads += [(f"{anim}_left_{frame}", GRID_W - 1 - x, y, s.height)
+                      for frame, ((x, y), s) in enumerate(zip(right, sprites))]
+    # How far below the top of the tallest image the highest head sits, with
+    # every image standing on the same line.
+    highest = min(y + GRID_H - height for _, _, y, height in heads)
+    hat, umbrella = gear_anchor(HAT), gear_anchor(UMBRELLA)
+    lines = [
+        "// Generated by tools/generate_sprites.py; don't edit by hand.",
+        "// sprites.c includes this once CAT_IMAGES_PER_BREED is defined.",
+        "#pragma once",
+        "",
+        "#include <stdint.h>",
+        "",
+        "// A cell in a sprite, in art pixels from its top-left corner.",
+        "typedef struct { int8_t x; int8_t y; } ArtPoint;",
+        "",
+        "// The top of the head in each of a breed's images, in CAT_ROW order.",
+        "static const ArtPoint CAT_HEAD_ANCHORS[CAT_IMAGES_PER_BREED] = {",
+        *[f"  {{ {x}, {y} }},  // {name}" for name, x, y, _ in heads],
+        "};",
+        "",
+        "// The cell in each right-facing gear image that sits on a head anchor:",
+        "// the middle of the hat's brim and the tip of the umbrella's handle.",
+        f"static const ArtPoint HAT_ANCHOR = {{ {hat[0]}, {hat[1]} }};",
+        f"static const ArtPoint UMBRELLA_ANCHOR = {{ {umbrella[0]}, {umbrella[1]} }};",
+        "",
+        "// How far each piece of gear reaches above the top of the tallest cat",
+        "// image, in art pixels.",
+        f"#define HAT_RISE {max(0, hat[1] - highest)}",
+        f"#define UMBRELLA_RISE {max(0, umbrella[1] - highest)}",
+    ]
+    ANCHORS_PATH.write_text("\n".join(lines) + "\n")
+
+
 def make_preview(images: dict[str, Image.Image]) -> None:
     """Contact sheet on a checkerboard to spot transparency problems."""
     scale = 3
@@ -579,7 +687,7 @@ def main() -> None:
             for anim, (count, factory) in cat_anims.items():
                 for frame in range(count):
                     filename = f"cat_{breed}_{anim}_{frame}.png"
-                    img = render(factory(frame), cm, GRID_W, scale=scale)
+                    img = render(factory(frame).rows(), cm, GRID_W, scale=scale)
                     save_sprite(img, filename, scale, resources, generated)
                     if scale == 2:
                         far.append((filename, img))
@@ -602,13 +710,25 @@ def main() -> None:
         for filename, img in shared.items():
             save_sprite(img, filename, scale, resources, generated)
 
+        # One of each piece of gear for every breed; only the hat faces a way.
+        for filename, rows in (("gear_hat.png", HAT), ("gear_umbrella.png", UMBRELLA)):
+            img = render(rows, GEAR_CHARS, len(rows[0]), scale=scale, palette=GEAR_PALETTE)
+            save_sprite(img, filename, scale, resources, generated)
+            if scale == 2:
+                far.append((filename, img))
+            if rows is HAT:
+                mirrored = save_sprite_mirrored(img, "gear_hat_left.png", scale,
+                                                resources, generated)
+                if scale == 2:
+                    far.append(("gear_hat_left.png", mirrored))
+
     # 1-bit variants for B&W platforms, rendered at base (2x) size.
     for breed in BREEDS:
         cm = charmap_for(breed, bw=True)
         for anim, (count, factory) in cat_anims.items():
             for frame in range(count):
                 filename = f"cat_{breed}_{anim}_{frame}.png"
-                img = render(factory(frame), cm, GRID_W, scale=2)
+                img = render(factory(frame).rows(), cm, GRID_W, scale=2)
                 save_bw_variant(img, filename, generated)
                 if anim in mirror_anims:
                     save_bw_variant(img.transpose(Image.FLIP_LEFT_RIGHT),
@@ -624,9 +744,16 @@ def main() -> None:
     }
     for filename, img in shared_bw.items():
         save_bw_variant(img, filename, generated)
+    for filename, rows in (("gear_hat.png", HAT), ("gear_umbrella.png", UMBRELLA)):
+        img = render(rows, BW_GEAR_CHARS, len(rows[0]), scale=2)
+        save_bw_variant(img, filename, generated)
+        if rows is HAT:
+            save_bw_variant(img.transpose(Image.FLIP_LEFT_RIGHT), "gear_hat_left.png",
+                            generated)
 
-    # Smaller back-row cats for emery: the 2x art under a base name with no
-    # ~emery sibling, so the SDK ships it as-is. Other platforms skip these.
+    # Smaller back-row cats (and their gear) for emery: the 2x art under a base
+    # name with no ~emery sibling, so the SDK ships it as-is. Other platforms
+    # skip these.
     for filename, img in far:
         stem = Path(filename).stem
         far_filename = f"{stem}_far.png"
@@ -640,8 +767,10 @@ def main() -> None:
 
     manifest_path = ROOT / "tools" / "generated_resources.json"
     manifest_path.write_text(json.dumps(resources, indent=2) + "\n")
+    write_anchors(cat_anims, mirror_anims)
     make_preview(generated)
     print(f"Generated {len(resources)} resource entries in {OUT_DIR}")
+    print(f"Anchors: {ANCHORS_PATH}")
     print(f"Preview sheet: {PREVIEW_PATH}")
 
 

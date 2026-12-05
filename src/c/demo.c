@@ -78,6 +78,19 @@ static const DemoScene SCENES[] = {
     CAT_BREED_SIAMESE, false, 0, 0, false, false, WEATHER_CLEAR, 104, DEC_SUN },
   { 11, 50, 3900, 8000, 3, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 80, false,
     CAT_BREED_TUXEDO, false, 0, 0, false, false, WEATHER_CLEAR, 21, DEC_SUN },
+  // Dressed for the weather: hats on walking cats, umbrellas on sitting cats
+  // under a low morning sun, umbrellas over sleeping cats, hats on cats in
+  // their boxes, and umbrellas at noon with the temperature under the clock.
+  { 11, 30, 5200, 8000, 3, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 70, false,
+    CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_SNOW, -3, DEC_SUN },
+  { 8, 5, 900, 8000, 3, PET_STATE_LAZY, PET_STATE_LAZY, 85, false,
+    CAT_BREED_VOID, false, 0, 0, false, false, WEATHER_RAIN, 9, DEC_SUN },
+  { 23, 20, 8800, 8000, 3, PET_STATE_SLEEPING, PET_STATE_ENERGETIC, 40, false,
+    CAT_BREED_TUXEDO, false, 0, 0, false, false, WEATHER_RAIN, 6, DEC_SUN },
+  { 13, 40, 5230, 8000, 2, PET_STATE_CHARGING, PET_STATE_ENERGETIC, 55, true,
+    CAT_BREED_SIAMESE, false, 0, 0, false, false, WEATHER_SNOW, -1, DEC_SUN },
+  { 11, 50, 3900, 8000, 2, PET_STATE_LAZY, PET_STATE_LAZY, 80, false,
+    CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_RAIN, 11, DEC_SUN },
 };
 
 static unsigned s_index;

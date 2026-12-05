@@ -204,14 +204,44 @@ static CatBreed prv_breed(const GameSettings *settings, int index) {
   return (CatBreed)((settings->cat_breed + index) % NUM_CAT_BREEDS);
 }
 
+// What the cats wear outside: a hat in snow, an umbrella in rain and storms.
+static CatGear prv_gear(const WeatherNow *weather) {
+  if (!weather->current) {
+    return CAT_GEAR_NONE;
+  }
+  switch (weather->condition) {
+    case WEATHER_SNOW:
+      return CAT_GEAR_HAT;
+    case WEATHER_RAIN:
+    case WEATHER_STORM:
+      return CAT_GEAR_UMBRELLA;
+    default:
+      return CAT_GEAR_NONE;
+  }
+}
+
+// The smallest box holding both `a` and `b`.
+static GRect prv_union(GRect a, GRect b) {
+  const int left = a.origin.x < b.origin.x ? a.origin.x : b.origin.x;
+  const int top = a.origin.y < b.origin.y ? a.origin.y : b.origin.y;
+  const int a_right = a.origin.x + a.size.w;
+  const int b_right = b.origin.x + b.size.w;
+  const int a_bottom = a.origin.y + a.size.h;
+  const int b_bottom = b.origin.y + b.size.h;
+  return GRect(left, top, (a_right > b_right ? a_right : b_right) - left,
+               (a_bottom > b_bottom ? a_bottom : b_bottom) - top);
+}
+
+// Draws a cat with its gear on its head; returns the box around both.
 static GRect prv_draw_cat(GContext *ctx, int index, const GameState *state,
-                          const GameSettings *settings) {
+                          const GameSettings *settings, CatGear gear) {
   const Cat *cat = &s_cats[index];
   const CatPose pose = prv_pose(state->pet_state);
+  const CatFacing facing = sprites_facing(pose, cat->facing);
   const uint8_t frame = prv_animating()
       ? (s_frame + cat->frame_offset) % sprites_pose_frames(pose)
       : (pose == CAT_POSE_WALK ? 1 : 0);
-  GBitmap *bitmap = sprites_cat(index, prv_breed(settings, index), pose, frame, cat->facing);
+  GBitmap *bitmap = sprites_cat(index, prv_breed(settings, index), pose, frame, facing);
   if (!bitmap) {
     return GRectZero;
   }
@@ -219,7 +249,19 @@ static GRect prv_draw_cat(GContext *ctx, int index, const GameState *state,
   const int lane_y = cat->back ? LANE_BACK_Y : LANE_FRONT_Y;
   const GRect frame_rect = GRect(cat->x, lane_y - size.h + prv_hop_offset(), size.w, size.h);
   graphics_draw_bitmap_in_rect(ctx, bitmap, frame_rect);
-  return frame_rect;
+
+  GPoint anchor;
+  GBitmap *worn = sprites_gear(index, gear, facing, &anchor);
+  if (!worn) {
+    return frame_rect;
+  }
+  const GPoint head = sprites_cat_head(index, pose, frame, facing);
+  const GSize worn_size = gbitmap_get_bounds(worn).size;
+  const GRect worn_rect = GRect(frame_rect.origin.x + head.x - anchor.x,
+                                frame_rect.origin.y + head.y - anchor.y,
+                                worn_size.w, worn_size.h);
+  graphics_draw_bitmap_in_rect(ctx, worn, worn_rect);
+  return prv_union(frame_rect, worn_rect);
 }
 
 static void prv_draw_butterfly(GContext *ctx, GRect cat) {
@@ -235,13 +277,14 @@ static void prv_draw_butterfly(GContext *ctx, GRect cat) {
   graphics_draw_bitmap_in_rect(ctx, bitmap, GRect(x, y, size.w, size.h));
 }
 
-// Draws the cats, back row first; returns the main cat's frame.
-static GRect prv_draw_cats(GContext *ctx, const GameState *state, const GameSettings *settings) {
+// Draws the cats, back row first; returns the main cat's box, gear included.
+static GRect prv_draw_cats(GContext *ctx, const GameState *state, const GameSettings *settings,
+                           CatGear gear) {
   GRect main_cat = GRectZero;
   for (int pass = 0; pass < 2; pass++) {
     for (int i = 0; i < state->cat_count && i < MAX_CATS; i++) {
       if (s_cats[i].back == (pass == 0)) {
-        const GRect rect = prv_draw_cat(ctx, i, state, settings);
+        const GRect rect = prv_draw_cat(ctx, i, state, settings, gear);
         if (i == 0) {
           main_cat = rect;
         }
@@ -389,15 +432,23 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
   GRect clock = hud_clock_rect(&now);
   clock.origin.y += clock_dy;
 
+  CatGear gear = state->is_dead ? CAT_GEAR_NONE : prv_gear(&weather);
+  // A Timeline Quick View can bring the clock down to the cats' heads; then
+  // they go without hats and umbrellas rather than wear them behind it.
+  if (CATS_TOP_Y - sprites_gear_rise(gear) < clock.origin.y + clock.size.h) {
+    gear = CAT_GEAR_NONE;
+  }
   const GRect sky_body = scene_draw(ctx, &scene, clock);
   if (weather.current && sky_body.size.w) {
+    // Above the tallest cat, hat or umbrella included.
     hud_draw_temperature(ctx, sky_body, weather.degrees,
-                         scene_palette(scene.sky.phase, scene.condition), clock);
+                         scene_palette(scene.sky.phase, scene.condition), clock,
+                         SKY_LABEL_LOWEST_Y - sprites_gear_rise(gear));
   }
 
   graphics_context_set_compositing_mode(ctx, GCompOpSet);
   const GRect speaker = state->is_dead ? prv_draw_grave(ctx)
-                                       : prv_draw_cats(ctx, state, prv_settings());
+                                       : prv_draw_cats(ctx, state, prv_settings(), gear);
   graphics_context_set_compositing_mode(ctx, GCompOpAssign);
 
   hud_draw_panel(ctx, state);

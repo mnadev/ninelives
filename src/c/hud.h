@@ -12,9 +12,10 @@ void hud_draw_clock(GContext *ctx, const struct tm *now, const ScenePalette *pal
 // The box the clock's digits sit in.
 GRect hud_clock_rect(const struct tm *now);
 // The temperature beside the sun, moon or cloud at `beside`, clear of the
-// clock and the cats; nothing when there's no room.
+// clock and no lower than `lowest_bottom`, above the cats; nothing when
+// there's no room.
 void hud_draw_temperature(GContext *ctx, GRect beside, int16_t degrees,
-                          const ScenePalette *palette, GRect clock);
+                          const ScenePalette *palette, GRect clock, int16_t lowest_bottom);
 // Steps, goal bar and lives along the bottom.
 void hud_draw_panel(GContext *ctx, const GameState *state);
 void hud_draw_battery(GContext *ctx, GPoint origin, BatteryChargeState battery);
