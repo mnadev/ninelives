@@ -52,6 +52,22 @@ static const DemoScene SCENES[] = {
   // 6:05 PM in December: dark outside since the 4:30 sunset.
   { 18, 5, 4210, 8000, 1, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 80, false,
     CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_CLEAR, 3, DEC_SUN },
+  { 11, 20, 3150, 8000, 1, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 80, false,
+    CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_CLOUDY, 6, DEC_SUN },
+  { 14, 10, 5120, 8000, 2, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 70, false,
+    CAT_BREED_TUXEDO, false, 0, 0, false, false, WEATHER_RAIN, 8, DEC_SUN },
+  { 10, 40, 2870, 8000, 3, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 65, false,
+    CAT_BREED_SIAMESE, false, 0, 0, false, false, WEATHER_SNOW, -2, DEC_SUN },
+  { 8, 15, 900, 8000, 1, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 90, false,
+    CAT_BREED_VOID, false, 0, 0, false, false, WEATHER_FOG, 4, DEC_SUN },
+  { 21, 30, 7020, 8000, 2, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 50, false,
+    CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_STORM, 12, DEC_SUN },
+  { 22, 5, 8800, 8000, 1, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 45, false,
+    CAT_BREED_TUXEDO, false, 0, 0, false, false, WEATHER_RAIN, 7, DEC_SUN },
+  { 19, 30, 6400, 8000, 2, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 55, false,
+    CAT_BREED_SIAMESE, false, 0, 0, false, false, WEATHER_SNOW, -5, DEC_SUN },
+  { 13, 0, 4500, 8000, 2, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 75, false,
+    CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_PARTLY_CLOUDY, 15, DEC_SUN },
 };
 
 static unsigned s_index;

@@ -43,6 +43,58 @@ static const ScenePalette PALETTES[NUM_SKY_PHASES] = {
     .text_shadow = C(ImperialPurple),
   },
 };
+
+// Skies that weather turns grey, each by day (also dawn and dusk) and by night.
+typedef enum {
+  GREY_CLOUDY = 0,  // cloudy and fog
+  GREY_RAIN,
+  GREY_STORM,
+  GREY_SNOW,
+  NUM_GREY_SKIES
+} GreySky;
+
+static const ScenePalette GREY_PALETTES[NUM_GREY_SKIES][2] = {
+  [GREY_CLOUDY] = {
+    { .sky_top = C(LightGray), .sky_mid = C(BabyBlueEyes), .sky_low = C(Celeste),
+      .hills = C(MayGreen),
+      .grass = C(IslamicGreen), .grass_light = C(KellyGreen), .grass_dark = C(DarkGreen),
+      .text_shadow = C(DarkGray) },
+    { .sky_top = C(Black), .sky_mid = C(OxfordBlue), .sky_low = C(DarkGray),
+      .hills = C(Black),
+      .grass = C(DarkGreen), .grass_light = C(MidnightGreen), .grass_dark = C(Black),
+      .text_shadow = C(Black) },
+  },
+  [GREY_RAIN] = {
+    { .sky_top = C(DarkGray), .sky_mid = C(Liberty), .sky_low = C(LightGray),
+      .hills = C(MidnightGreen),
+      .grass = C(DarkGreen), .grass_light = C(MayGreen), .grass_dark = C(Black),
+      .text_shadow = C(Black) },
+    { .sky_top = C(Black), .sky_mid = C(OxfordBlue), .sky_low = C(DarkGray),
+      .hills = C(Black),
+      .grass = C(DarkGreen), .grass_light = C(MidnightGreen), .grass_dark = C(Black),
+      .text_shadow = C(Black) },
+  },
+  [GREY_STORM] = {
+    { .sky_top = C(Black), .sky_mid = C(DarkGray), .sky_low = C(Liberty),
+      .hills = C(MidnightGreen),
+      .grass = C(DarkGreen), .grass_light = C(MayGreen), .grass_dark = C(Black),
+      .text_shadow = C(Black) },
+    { .sky_top = C(Black), .sky_mid = C(Black), .sky_low = C(OxfordBlue),
+      .hills = C(Black),
+      .grass = C(DarkGreen), .grass_light = C(MidnightGreen), .grass_dark = C(Black),
+      .text_shadow = C(Black) },
+  },
+  [GREY_SNOW] = {
+    { .sky_top = C(DarkGray), .sky_mid = C(LightGray), .sky_low = C(LightGray),
+      .hills = C(Celeste),
+      .grass = C(White), .grass_light = C(White), .grass_dark = C(LightGray),
+      .text_shadow = C(DarkGray) },
+    { .sky_top = C(Black), .sky_mid = C(OxfordBlue), .sky_low = C(DarkGray),
+      .hills = C(LightGray),
+      .grass = C(LightGray), .grass_light = C(White), .grass_dark = C(DarkGray),
+      .text_shadow = C(Black) },
+  },
+};
 #else
 // 1-bit screens get a black sky with white line art in every phase.
 static const ScenePalette BW_PALETTE = {
@@ -73,8 +125,8 @@ static const char MOON[][8] = {
   "..mmm..",
 };
 
-// Clouds only drift across colour skies.
-#ifdef PBL_COLOR
+// Clouds drift across colour skies; on 1-bit screens one only covers the sun
+// or moon in grey weather.
 static const char CLOUD[][12] = {
   "....www....",
   "..wwwwwww..",
@@ -82,7 +134,16 @@ static const char CLOUD[][12] = {
   "wwwwwwwwwww",
   ".sssssssss.",
 };
-#endif
+
+static const char BOLT[][6] = {
+  "...oo",
+  "..oo.",
+  ".oo..",
+  "oooo.",
+  "..oo.",
+  ".oo..",
+  ".o...",
+};
 
 typedef struct {
   uint8_t x_pct;
@@ -109,12 +170,31 @@ static const Hill HILLS[] = {
 
 static uint8_t s_hill_height[ART_COLS];
 
+// Weather that hides the sun or moon behind a cloud and greys the sky.
+static bool prv_covered(WeatherCondition condition) {
+  return condition == WEATHER_CLOUDY || condition == WEATHER_FOG || condition == WEATHER_RAIN
+      || condition == WEATHER_SNOW || condition == WEATHER_STORM;
+}
+
 const ScenePalette *scene_palette(SkyPhase phase, WeatherCondition condition) {
-  (void)condition;
 #ifdef PBL_COLOR
-  return &PALETTES[phase < NUM_SKY_PHASES ? phase : SKY_DAY];
+  const bool night = phase == SKY_NIGHT;
+  switch (condition) {
+    case WEATHER_CLOUDY:
+    case WEATHER_FOG:
+      return &GREY_PALETTES[GREY_CLOUDY][night];
+    case WEATHER_RAIN:
+      return &GREY_PALETTES[GREY_RAIN][night];
+    case WEATHER_STORM:
+      return &GREY_PALETTES[GREY_STORM][night];
+    case WEATHER_SNOW:
+      return &GREY_PALETTES[GREY_SNOW][night];
+    default:
+      return &PALETTES[phase < NUM_SKY_PHASES ? phase : SKY_DAY];
+  }
 #else
   (void)phase;
+  (void)condition;
   return &BW_PALETTE;
 #endif
 }
@@ -226,7 +306,30 @@ static GRect prv_draw_on_arc(GContext *ctx, PixelArt art, int t_permille,
   return GRect(origin.x, origin.y, size.w, size.h);
 }
 
-static GRect prv_draw_celestial(GContext *ctx, const SkyState *sky, GRect clock) {
+// White clouds by day, grey ones in rain and at night. 1-bit clouds are solid
+// white, like the ghost.
+static void prv_cloud_inks(const SceneInput *in, PixelInk inks[2]) {
+#ifdef PBL_COLOR
+  const bool grey = in->sky.phase == SKY_NIGHT || in->condition == WEATHER_RAIN
+                    || in->condition == WEATHER_STORM;
+  inks[0] = (PixelInk){ 'w', grey ? GColorLightGray : GColorWhite };
+  inks[1] = (PixelInk){ 's', grey ? GColorDarkGray : GColorBabyBlueEyes };
+#else
+  (void)in;
+  inks[0] = (PixelInk){ 'w', GColorWhite };
+  inks[1] = (PixelInk){ 's', GColorWhite };
+#endif
+}
+
+// The sun or moon, or in grey weather the cloud in front of it. Returns its
+// box for the temperature to sit beside.
+static GRect prv_draw_celestial(GContext *ctx, const SceneInput *in, GRect clock) {
+  const SkyState *sky = &in->sky;
+  if (prv_covered(in->condition)) {
+    PixelInk inks[2];
+    prv_cloud_inks(in, inks);
+    return prv_draw_on_arc(ctx, PIXEL_ART(CLOUD), sky->arc_permille, inks, 2, clock);
+  }
   if (sky->sun_up) {
 #ifdef PBL_COLOR
     // A low sun glows orange.
@@ -247,16 +350,41 @@ static GRect prv_draw_celestial(GContext *ctx, const SkyState *sky, GRect clock)
 }
 
 #ifdef PBL_COLOR
-static void prv_draw_clouds(GContext *ctx, int local_minute, GRect clock) {
+// Where each drifting cloud sits: its row, and its start along the drift as a
+// share of the way round plus a few columns. The first two are a clear day's.
+typedef struct {
+  uint8_t row;
+  uint8_t offset_pct;
+  uint8_t offset_cols;
+} CloudSpot;
+
+static const CloudSpot CLOUD_SPOTS[] = {
+  { 0, 0, 0 }, { 1, 50, 7 }, { 2, 25, 0 }, { 0, 62, 0 }, { 2, 80, 0 }, { 1, 12, 0 },
+};
+
+// A clear day's two clouds, a few more when partly cloudy, a sky full when grey.
+static int prv_cloud_count(const SceneInput *in) {
+  if (prv_covered(in->condition)) {
+    return ARRAY_LENGTH(CLOUD_SPOTS);
+  }
+  if (in->condition == WEATHER_PARTLY_CLOUDY) {
+    return in->sky.phase == SKY_DAY ? 4 : 2;
+  }
+  return in->sky.phase == SKY_DAY ? 2 : 0;
+}
+
+static void prv_draw_clouds(GContext *ctx, const SceneInput *in, GRect clock) {
   const PixelArt cloud = PIXEL_ART(CLOUD);
-  const PixelInk inks[] = { { 'w', GColorWhite }, { 's', GColorBabyBlueEyes } };
+  PixelInk inks[2];
+  prv_cloud_inks(in, inks);
   const int wrap = ART_COLS + cloud.width;
-  const int drift = local_minute / 2;
-  const int rows[] = { SNAP(ZENITH_Y - 2 * PX), SNAP((ZENITH_Y + HORIZON_Y) / 2) };
-  const int offsets[] = { 0, wrap / 2 + 7 };
-  for (unsigned i = 0; i < ARRAY_LENGTH(rows); i++) {
-    const int col = (drift + offsets[i]) % wrap - cloud.width;
-    const GPoint origin = GPoint(col * PX, rows[i]);
+  const int drift = in->local_minute / 2;
+  const int rows[] = { SNAP(ZENITH_Y - 2 * PX), SNAP((ZENITH_Y + HORIZON_Y) / 2),
+                       SNAP((ZENITH_Y + HORIZON_Y) / 2 - 7 * PX) };
+  for (int i = 0; i < prv_cloud_count(in); i++) {
+    const CloudSpot *spot = &CLOUD_SPOTS[i];
+    const int col = (drift + wrap * spot->offset_pct / 100 + spot->offset_cols) % wrap - cloud.width;
+    const GPoint origin = GPoint(col * PX, rows[spot->row]);
     if (!prv_behind_clock(cloud, origin, clock)) {
       pixel_draw(ctx, cloud, origin, PX, inks, ARRAY_LENGTH(inks));
     }
@@ -264,7 +392,20 @@ static void prv_draw_clouds(GContext *ctx, int local_minute, GRect clock) {
 }
 #endif
 
-static void prv_draw_hills(GContext *ctx, const ScenePalette *palette) {
+// A bolt on two of every eight animation frames, while the scene plays.
+static void prv_draw_lightning(GContext *ctx, const SceneInput *in, GRect clock) {
+  if (in->condition != WEATHER_STORM || !in->animating || in->frame % 8 > 1) {
+    return;
+  }
+  const PixelArt bolt = PIXEL_ART(BOLT);
+  const GPoint origin = GPoint(SNAP(SCREEN_W * 68 / 100), SNAP(ZENITH_Y));
+  if (!prv_behind_clock(bolt, origin, clock)) {
+    const PixelInk inks[] = { { 'o', PBL_IF_COLOR_ELSE(GColorIcterine, GColorWhite) } };
+    pixel_draw(ctx, bolt, origin, PX, inks, ARRAY_LENGTH(inks));
+  }
+}
+
+static void prv_draw_hills(GContext *ctx, const ScenePalette *palette, bool snow_caps) {
   for (int col = 0; col < ART_COLS; col++) {
     const int height = s_hill_height[col];
     if (height <= 0) {
@@ -272,7 +413,12 @@ static void prv_draw_hills(GContext *ctx, const ScenePalette *palette) {
     }
     const int top = HORIZON_LINE_Y - height * PX;
     prv_fill(ctx, GRect(col * PX, top, PX, height * PX), palette->hills);
-#ifndef PBL_COLOR
+#ifdef PBL_COLOR
+    if (snow_caps) {
+      prv_fill(ctx, GRect(col * PX, top, PX, PX), GColorWhite);
+    }
+#else
+    (void)snow_caps;
     // Outline only: run down far enough to meet the lower neighbour. Hills
     // carry on past the screen edges rather than dropping to the ground there.
     const int left = col > 0 ? s_hill_height[col - 1] : height;
@@ -302,21 +448,77 @@ static void prv_draw_ground(GContext *ctx, const ScenePalette *palette) {
   prv_fill(ctx, GRect(0, PANEL_Y - PX, SCREEN_W, PX), palette->grass_dark);
 }
 
+// A pale band over the hills, sparse at the top and thicker near the ground.
+static void prv_draw_fog(GContext *ctx, const SceneInput *in) {
+  if (in->condition != WEATHER_FOG) {
+    return;
+  }
+  graphics_context_set_fill_color(
+      ctx, PBL_IF_COLOR_ELSE(in->sky.phase == SKY_NIGHT ? GColorDarkGray : GColorWhite,
+                             GColorWhite));
+  const int top = HORIZON_LINE_Y - 12 * PX;
+  for (int row = 0; row < 12; row++) {
+    if (row < 6 && row % 2) {
+      continue;
+    }
+    const int y = top + row * PX;
+    for (int x = row % 2 * PX; x < SCREEN_W; x += 2 * PX) {
+      graphics_fill_rect(ctx, GRect(x, y, PX, PX), 0, GCornerNone);
+    }
+  }
+}
+
+static uint32_t prv_scatter(uint32_t value) {
+  value ^= value >> 16;
+  value *= 0x45d9f3b;
+  value ^= value >> 16;
+  return value;
+}
+
+// Rain or snow: a fixed scatter that falls a step each animation frame and
+// holds still between. It stays out of the date row and the clock's digits,
+// stops above the steps panel, and goes behind the cats, drawn after it.
+static void prv_draw_precipitation(GContext *ctx, const SceneInput *in, GRect clock) {
+  const bool snow = in->condition == WEATHER_SNOW;
+  if (!snow && in->condition != WEATHER_RAIN && in->condition != WEATHER_STORM) {
+    return;
+  }
+  const int top = STATUS_Y + STATUS_H;
+  const int span = PANEL_Y - top;
+  const int count = SCREEN_W / (snow ? 5 : 4);
+  const int h = snow ? PX : 2 * PX;
+  const int fall = (snow ? 1 : 3) * PX;
+  graphics_context_set_fill_color(
+      ctx, snow ? GColorWhite : PBL_IF_COLOR_ELSE(GColorBabyBlueEyes, GColorWhite));
+  for (int i = 0; i < count; i++) {
+    int x = SNAP(prv_scatter(i + 1) % SCREEN_W);
+    const int y = top + SNAP((prv_scatter(i + 1000) % span + in->frame * fall) % span);
+    if (snow && (in->frame / 2 + i) % 2) {
+      x += PX;
+    }
+    if (y + h > PANEL_Y || prv_near(clock, x, y)) {
+      continue;
+    }
+    graphics_fill_rect(ctx, GRect(x, y, PX, h), 0, GCornerNone);
+  }
+}
+
 GRect scene_draw(GContext *ctx, const SceneInput *in, GRect clock) {
   const SkyPhase phase = in->sky.phase;
   const ScenePalette *palette = scene_palette(phase, in->condition);
 
   prv_draw_sky(ctx, palette);
-  if (phase == SKY_NIGHT) {
+  if (phase == SKY_NIGHT && !prv_covered(in->condition)) {
     prv_draw_stars(ctx, in->animating && (in->frame / 2) % 2, clock);
   }
-  const GRect body = prv_draw_celestial(ctx, &in->sky, clock);
+  const GRect body = prv_draw_celestial(ctx, in, clock);
 #ifdef PBL_COLOR
-  if (phase == SKY_DAY) {
-    prv_draw_clouds(ctx, in->local_minute, clock);
-  }
+  prv_draw_clouds(ctx, in, clock);
 #endif
-  prv_draw_hills(ctx, palette);
+  prv_draw_lightning(ctx, in, clock);
+  prv_draw_hills(ctx, palette, in->condition == WEATHER_SNOW);
+  prv_draw_fog(ctx, in);
   prv_draw_ground(ctx, palette);
+  prv_draw_precipitation(ctx, in, clock);
   return body;
 }
