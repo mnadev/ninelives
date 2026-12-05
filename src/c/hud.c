@@ -19,6 +19,23 @@ static const char PHONE_OFF[][8] = {
   "ooo....",
 };
 
+// Beside the number of days in a row the goal was reached.
+static const char FLAME[][6] = {
+  "..o..",
+  ".oo..",
+  ".oyo.",
+  "oyyyo",
+  ".ooo.",
+};
+
+// Beside the heart rate.
+static const char HEART[][6] = {
+  "oo.oo",
+  "ooooo",
+  ".ooo.",
+  "..o..",
+};
+
 static const char CAT_HEAD[][8] = {
   "o.....o",
   "oo...oo",
@@ -116,8 +133,31 @@ void hud_draw_battery(GContext *ctx, GPoint origin, BatteryChargeState battery) 
   graphics_fill_rect(ctx, GRect(origin.x + PX, origin.y + PX, cells * PX, 2 * PX), 0, GCornerNone);
 }
 
+// An icon in the date row with a number after it, like the streak's flame.
+typedef struct {
+  PixelArt art;
+  PixelInk inks[2];
+  char text[12];
+  int text_w;
+} StatusBadge;
+
+static int prv_badge_width(const StatusBadge *badge) {
+  return badge->text[0] ? pixel_size(badge->art, PX).w + PX + badge->text_w : 0;
+}
+
+// Icons sit on the battery's bottom row; the number lines up with the date.
+static void prv_draw_badge(GContext *ctx, const StatusBadge *badge, int x, GFont font,
+                           const ScenePalette *palette) {
+  const GSize icon = pixel_size(badge->art, PX);
+  pixel_draw(ctx, badge->art, GPoint(x, STATUS_ICON_Y + hud_battery_size().h - icon.h), PX,
+             badge->inks, ARRAY_LENGTH(badge->inks));
+  prv_draw_on_sky(ctx, badge->text, font,
+                  GRect(x + icon.w + PX, STATUS_Y, badge->text_w + 4, STATUS_H),
+                  GTextAlignmentLeft, palette->text_shadow, 1);
+}
+
 void hud_draw_status(GContext *ctx, const struct tm *now, BatteryChargeState battery,
-                     bool connected, const ScenePalette *palette) {
+                     bool connected, const ScenePalette *palette, int streak, int bpm) {
   char weekday[8];
   char month[8];
   char text[24];
@@ -130,19 +170,62 @@ void hud_draw_status(GContext *ctx, const struct tm *now, BatteryChargeState bat
   const GSize battery_size = hud_battery_size();
   const PixelArt phone = PIXEL_ART(PHONE_OFF);
   const int phone_w = connected ? 0 : pixel_size(phone, PX).w + 2 * PX;
-#ifdef PBL_ROUND
-  // Date and icons centred as one group.
   const GSize text_size = prv_text_size(text, font);
-  const int x = (SCREEN_W - (text_size.w + 2 * PX + phone_w + battery_size.w)) / 2;
+
+  // In black and white the flame is an outline, like the sun.
+  StatusBadge streak_badge = {
+    .art = PIXEL_ART(FLAME),
+    .inks = { { 'o', PBL_IF_COLOR_ELSE(GColorOrange, GColorWhite) },
+              { 'y', PBL_IF_COLOR_ELSE(GColorYellow, GColorBlack) } },
+  };
+  StatusBadge heart_badge = {
+    .art = PIXEL_ART(HEART),
+    .inks = { { 'o', PBL_IF_COLOR_ELSE(GColorRed, GColorWhite) } },
+  };
+  if (streak >= 2) {
+    snprintf(streak_badge.text, sizeof(streak_badge.text), "%d", streak);
+    streak_badge.text_w = prv_text_size(streak_badge.text, font).w;
+  }
+  if (bpm > 0) {
+    snprintf(heart_badge.text, sizeof(heart_badge.text), "%d", bpm);
+    heart_badge.text_w = prv_text_size(heart_badge.text, font).w;
+  }
+  // What doesn't fit beside the date is left out, the streak first.
+  const int gap = 2 * PX;
+  const int room = PBL_IF_ROUND_ELSE(sky_screen_width_at(STATUS_Y + STATUS_H / 2) - 4 * PX,
+                                     SCREEN_W - 2 * PANEL_PAD);
+  const int fixed_w = text_size.w + gap + phone_w + battery_size.w;
+  int streak_w = prv_badge_width(&streak_badge);
+  int heart_w = prv_badge_width(&heart_badge);
+  if (fixed_w + (heart_w ? heart_w + gap : 0) + (streak_w ? streak_w + gap : 0) > room) {
+    streak_w = 0;
+  }
+  if (fixed_w + (heart_w ? heart_w + gap : 0) > room) {
+    heart_w = 0;
+  }
+  const int badges_w = (streak_w ? streak_w + gap : 0) + (heart_w ? heart_w + gap : 0);
+
+#ifdef PBL_ROUND
+  // Date, badges and icons centred as one group.
+  const int x = (SCREEN_W - (fixed_w + badges_w)) / 2;
   prv_draw_on_sky(ctx, text, font, GRect(x, STATUS_Y, text_size.w + 4, STATUS_H),
                   GTextAlignmentLeft, palette->text_shadow, 1);
-  const int icons_x = x + text_size.w + 2 * PX;
+  int badge_x = x + text_size.w + gap;
 #else
   prv_draw_on_sky(ctx, text, font,
                   GRect(PANEL_PAD, STATUS_Y, SCREEN_W - 2 * PANEL_PAD, STATUS_H),
                   GTextAlignmentLeft, palette->text_shadow, 1);
-  const int icons_x = SCREEN_W - PANEL_PAD - phone_w - battery_size.w;
+  int badge_x = SCREEN_W - PANEL_PAD - phone_w - battery_size.w - badges_w;
 #endif
+  if (streak_w) {
+    prv_draw_badge(ctx, &streak_badge, badge_x, font, palette);
+    badge_x += streak_w + gap;
+  }
+  if (heart_w) {
+    prv_draw_badge(ctx, &heart_badge, badge_x, font, palette);
+    badge_x += heart_w + gap;
+  }
+  const int icons_x = badge_x;
   if (!connected) {
     const PixelInk inks[] = {
       { 'o', GColorWhite },

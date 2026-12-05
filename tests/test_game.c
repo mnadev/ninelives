@@ -562,7 +562,77 @@ static void test_denied_health_permission_is_reported(void) {
   CHECK(game_get_state()->health_off);
 }
 
+// --- Streak ---------------------------------------------------------------
+
+static void test_hit_days_build_a_streak(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+
+  shim_set_day_steps(day[0], 9000);
+  shim_set_day_steps(day[1], 8500);
+  shim_set_day_steps(day[2], 100);
+  shim_set_now(day[2], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->streak, 2);
+
+  // Today joins the run once its goal is met.
+  shim_set_day_steps(day[2], 8000);
+  game_update();
+  CHECK_EQ(game_get_state()->streak, 3);
+}
+
+static void test_missed_day_ends_the_streak(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_STREAK, 4);
+  shim_set_now(day[0], 23, 0, 0);
+  shim_set_day_steps(day[0], 9000);
+  game_init();
+  CHECK_EQ(game_get_state()->streak, 5);
+
+  shim_set_day_steps(day[1], 3000);
+  shim_set_now(day[2], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->streak, 0);
+}
+
+// A finished day the watch counted nothing on can't be part of a run.
+static void test_empty_day_ends_the_streak(void) {
+  const time_t *day = prv_days();
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_STREAK, 3);
+  shim_set_now(day[0], 9, 0, 0);
+  game_init();
+
+  shim_set_day_steps(day[0], 0);
+  shim_set_now(day[1], 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->streak, 0);
+}
+
+// Days older than the week the face catches up on are unknown: the run starts
+// again from the days it can see.
+static void test_long_absence_ends_the_streak(void) {
+  prv_use_fixed_goal(8000);
+  persist_write_int(PERSIST_KEY_STREAK, 6);
+  shim_set_now(shim_day(2026, 6, 1), 12, 0, 0);
+  game_init();
+
+  for (int d = 1; d <= 11; d++) {
+    shim_set_day_steps(shim_day(2026, 6, d), 9000);
+  }
+  shim_set_now(shim_day(2026, 6, 12), 9, 0, 0);
+  game_init();
+  CHECK_EQ(game_get_state()->streak, 7);
+}
+
 static const TestCase TESTS[] = {
+  TEST_CASE(test_hit_days_build_a_streak),
+  TEST_CASE(test_missed_day_ends_the_streak),
+  TEST_CASE(test_empty_day_ends_the_streak),
+  TEST_CASE(test_long_absence_ends_the_streak),
   TEST_CASE(test_settings_sent_as_strings_are_parsed),
   TEST_CASE(test_settings_sent_as_integers_are_parsed),
   TEST_CASE(test_garbage_goal_saved_by_old_version_falls_back_to_auto),

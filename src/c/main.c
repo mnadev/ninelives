@@ -402,7 +402,8 @@ static const char *prv_bubble_text(const GameState *state) {
 }
 
 // "1.2k to go": what's left of today's goal, or of the walk to bring a cat
-// back. False when there's nothing worth saying.
+// back; once the goal is met, "5 days!" for a run of days. False when there's
+// nothing worth saying.
 static bool prv_bubble_info(const GameState *state, char *buffer, size_t size) {
   if (state->health_off || state->pet_state == PET_STATE_SLEEPING) {
     return false;
@@ -410,7 +411,11 @@ static bool prv_bubble_info(const GameState *state, char *buffer, size_t size) {
   const int32_t left = state->is_dead ? state->resurrection_goal - state->resurrection_progress
                                       : state->step_goal - state->steps;
   if (left <= 0) {
-    return false;
+    if (state->is_dead || state->streak < 2) {
+      return false;
+    }
+    snprintf(buffer, size, "%d days!", state->streak);
+    return true;
   }
   if (left < 1000) {
     snprintf(buffer, size, "%ld to go", (long)left);
@@ -507,7 +512,7 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
   hud_draw_panel(ctx, state);
   const int phase = prv_bubble_phase();
   if (phase) {
-    char info[16];
+    char info[20];
     const char *text = phase == 2 && prv_bubble_info(state, info, sizeof(info))
                        ? info : prv_bubble_text(state);
     prv_draw_bubble(ctx, speaker, text, CLOCK_BOTTOM + clock_dy, label);
@@ -521,7 +526,7 @@ static void prv_clock_update(Layer *layer, GContext *ctx) {
   const ScenePalette *palette = scene_palette(scene.sky.phase, scene.condition);
   // Pushed up by a Quick View, the date row would only show as a sliver.
   if (s_clock_shift == 0) {
-    hud_draw_status(ctx, &now, prv_battery(), prv_connected(), palette);
+    hud_draw_status(ctx, &now, prv_battery(), prv_connected(), palette, prv_state()->streak, 0);
   }
   hud_draw_clock(ctx, &now, palette);
 }

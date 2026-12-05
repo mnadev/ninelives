@@ -31,6 +31,8 @@ bool sky_sun_times_usable(const SunTimes *sun, time_t now);
 // The sky at `now`. Real sun times are moved by whole days to fit; without
 // usable ones, a fixed schedule runs on the local clock (`local_minute`).
 SkyState sky_state(time_t now, int local_minute, const SunTimes *sun);
+// How wide the screen is across row `y`: the circle's chord on round screens.
+int sky_screen_width_at(int y);
 // Where a label goes beside `beside`, clear of the screen edges, the clock,
 // `avoid` (GRectZero for nothing) and anything below `lowest_bottom`;
 // GRectZero when there's no such place.

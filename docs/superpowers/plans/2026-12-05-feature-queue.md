@@ -38,13 +38,13 @@
 **Interfaces:**
 - Produces: `PERSIST_KEY_STREAK 26`; `GameState.streak` (int: run through yesterday, plus today once met); `hud_draw_status(ctx, now, battery, connected, palette, streak, bpm)` — `bpm` is 0 until Task 5.
 
-- [ ] Write failing tests in `tests/test_game.c`: `test_hit_days_build_a_streak` (two hit days → streak 2 at the next morning, 3 once today's goal is met), `test_missed_day_ends_the_streak`, `test_empty_day_ends_the_streak` (a finished 0-step day), `test_long_absence_ends_the_streak` (face off 10 days).
-- [ ] Run `./tests/run.sh` — those four fail (no `streak` field / wrong values).
-- [ ] Implement in `game.c`: judged hit day → +1, judged miss or unknown day → 0, gap past `MAX_CATCHUP_DAYS` → 0; `streak` in `game_update`; write the key only when it changes.
-- [ ] Run tests — green.
-- [ ] Draw it: a flame `PixelArt` and the number in the date row from 2 up (fit-or-skip, right of the date, left of the icons); bubble phase 2 says `"%d days!"` when today's goal is met and the streak ≥ 2. Demo scene with a 12-day streak.
-- [ ] Builds clean; screenshots on basalt, chalk, emery, diorite: flame shows on rect screens, is left out where it doesn't fit.
-- [ ] Commit "Count the days in a row the goal was reached." and push.
+- [x] Write failing tests in `tests/test_game.c`: `test_hit_days_build_a_streak` (two hit days → streak 2 at the next morning, 3 once today's goal is met), `test_missed_day_ends_the_streak`, `test_empty_day_ends_the_streak` (a finished 0-step day), `test_long_absence_ends_the_streak` (face off 10 days).
+- [x] Run `./tests/run.sh` — those four fail (no `streak` field / wrong values).
+- [x] Implement in `game.c`: judged hit day → +1, judged miss or unknown day → 0, gap past `MAX_CATCHUP_DAYS` → 0; `streak` in `game_update`; write the key only when it changes.
+- [x] Run tests — green.
+- [x] Draw it: a flame `PixelArt` and the number in the date row from 2 up (fit-or-skip, right of the date, left of the icons); bubble phase 2 says `"%d days!"` when today's goal is met and the streak ≥ 2. Demo scene with a 12-day streak.
+- [x] Builds clean; screenshots on basalt, chalk, emery, diorite: flame shows on rect screens, is left out where it doesn't fit.
+- [x] Commit "Count the days in a row the goal was reached." and push.
 
 ### Task 2: Taking a break, and empty days that cost nothing
 

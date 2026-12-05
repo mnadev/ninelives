@@ -89,24 +89,26 @@ static bool prv_overlap(GRect a, GRect b) {
       && a.origin.y < b.origin.y + b.size.h && b.origin.y < a.origin.y + a.size.h;
 }
 
+int sky_screen_width_at(int y) {
+#ifdef PBL_ROUND
+  const int radius = SCREEN_W / 2;
+  const int dy = y - SCREEN_H / 2;
+  return dy * dy >= radius * radius ? 0 : 2 * prv_isqrt(radius * radius - dy * dy);
+#else
+  (void)y;
+  return SCREEN_W;
+#endif
+}
+
 // Puts a label with its top at `y` right of `beside`, or left of it when the
 // right side would cross the screen's edge or land on `avoid`.
 static bool prv_place_x(GRect beside, GSize label, int y, GRect avoid, int *x) {
-  const int mid_y = y + label.h / 2;
-#ifdef PBL_ROUND
-  const int radius = SCREEN_W / 2;
-  const int dy = mid_y - SCREEN_H / 2;
-  if (dy * dy >= radius * radius) {
+  const int width = sky_screen_width_at(y + label.h / 2);
+  if (width <= 0) {
     return false;
   }
-  const int half = prv_isqrt(radius * radius - dy * dy);
-  const int left_edge = radius - half + PX;
-  const int right_edge = radius + half - PX;
-#else
-  (void)mid_y;
-  const int left_edge = PX;
-  const int right_edge = SCREEN_W - PX;
-#endif
+  const int left_edge = (SCREEN_W - width) / 2 + PX;
+  const int right_edge = (SCREEN_W + width) / 2 - PX;
   *x = beside.origin.x + beside.size.w + PX;
   if (*x + label.w <= right_edge && !prv_overlap(GRect(*x, y, label.w, label.h), avoid)) {
     return true;

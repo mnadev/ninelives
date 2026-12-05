@@ -28,6 +28,8 @@
 #define PERSIST_KEY_SMART_LEVEL 15
 #define PERSIST_KEY_PREVIOUS_GOAL 16
 #define PERSIST_KEY_ANIMATION 17
+// 18-25 belong to the weather store (weather.h).
+#define PERSIST_KEY_STREAK 26
 
 typedef enum {
   CAT_BREED_ORANGE = 0,
@@ -90,6 +92,9 @@ typedef struct {
   int resurrection_goal;
   // +1 or -1 when the smart goal moved since yesterday, 0 otherwise.
   int8_t goal_trend;
+  // Days in a row the goal was reached: the run through yesterday, and today
+  // once its goal is met.
+  int streak;
 } GameState;
 
 void game_init(void);

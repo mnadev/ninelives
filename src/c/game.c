@@ -36,6 +36,8 @@ static bool s_goal_stale;
 // Whether the days before today were silent, and the day that was checked on.
 static bool s_quiet_history;
 static int s_quiet_history_day = -1;
+// Days in a row the goal was reached, up to the last day judged.
+static int s_streak;
 
 // --- Settings ---------------------------------------------------------------
 
@@ -279,6 +281,13 @@ static void prv_reward_day(int day) {
   persist_write_int(PERSIST_KEY_LAST_REWARD_DAY, day);
 }
 
+static void prv_set_streak(int days) {
+  if (days != s_streak) {
+    s_streak = days;
+    persist_write_int(PERSIST_KEY_STREAK, days);
+  }
+}
+
 // --- Daily judgment ---------------------------------------------------------
 
 // Steps walked on a finished day, or -1 if nothing is known about it. Health
@@ -309,6 +318,7 @@ static void prv_judge_day(int day, time_t day_start, int32_t steps, bool complet
   if (goal <= 0) {
     return;
   }
+  prv_set_streak(steps >= goal ? s_streak + 1 : 0);
   if (s_state.is_dead) {
     if (steps < RESURRECTION_STEPS) {
       return;
@@ -344,6 +354,10 @@ static void prv_on_day_change(void) {
   // Nothing to judge on the very first run.
   if (last_eval >= 0) {
     const time_t today_start = time_start_of_today();
+    // Days before the week caught up on went unseen, so no run spans them.
+    if (last_eval < prv_day_key(prv_shift_midnight(today_start, -MAX_CATCHUP_DAYS))) {
+      prv_set_streak(0);
+    }
     for (int offset = -MAX_CATCHUP_DAYS; offset < 0; offset++) {
       const time_t start = prv_shift_midnight(today_start, offset);
       const int day = prv_day_key(start);
@@ -355,6 +369,8 @@ static void prv_on_day_change(void) {
       const int32_t steps = prv_steps_for_day(day, start, end, last_eval, &complete);
       if (steps >= 0) {
         prv_judge_day(day, start, steps, complete);
+      } else {
+        prv_set_streak(0);
       }
     }
   }
@@ -497,6 +513,7 @@ void game_update(void) {
     s_state.progress = 1.0f;
   }
 
+  s_state.streak = s_streak + (s_state.step_goal > 0 && s_state.steps >= s_state.step_goal);
   s_state.pace_state = prv_pace_state();
   s_state.pet_state = prv_resolve_pet_state();
 }
@@ -508,6 +525,10 @@ void game_init(void) {
   s_state.resurrection_goal = RESURRECTION_STEPS;
   s_goal_stale = false;
   s_quiet_history_day = -1;
+  s_streak = prv_read_int_or(PERSIST_KEY_STREAK, 0);
+  if (s_streak < 0) {
+    s_streak = 0;
+  }
 
   int cats = 1;
   if (persist_exists(PERSIST_KEY_CAT_COUNT)) {
