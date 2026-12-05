@@ -30,7 +30,14 @@
       "Difficulty",
       "ActiveStart",
       "ActiveEnd",
-      "Animation"
+      "Animation",
+      "WeatherRequest",
+      "WeatherTemp",
+      "WeatherCondition",
+      "Sunrise",
+      "Sunset",
+      "WeatherOn",
+      "TempUnit"
     ],
     "resources": {
       "media": [

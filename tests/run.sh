@@ -8,8 +8,11 @@ cc $CC_FLAGS tests/test_game.c tests/shim/pebble_shim.c src/c/game.c src/c/messa
   -o build/tests/test_game
 cc $CC_FLAGS tests/test_sky.c tests/shim/pebble_shim.c src/c/sky.c \
   -o build/tests/test_sky
+cc $CC_FLAGS tests/test_weather.c tests/shim/pebble_shim.c src/c/weather.c src/c/sky.c \
+  src/c/message.c -o build/tests/test_weather
 
 status=0
 ./build/tests/test_game || status=1
 ./build/tests/test_sky || status=1
+./build/tests/test_weather || status=1
 exit $status
