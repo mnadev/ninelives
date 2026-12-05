@@ -171,6 +171,20 @@ GRect hud_clock_rect(const struct tm *now) {
   return GRect((SCREEN_W - size.w) / 2, TIME_Y, size.w, TIME_H);
 }
 
+void hud_draw_temperature(GContext *ctx, GRect beside, int16_t degrees,
+                          const ScenePalette *palette, GRect clock) {
+  // Room for "-32768" and the two bytes of "°".
+  char text[12];
+  snprintf(text, sizeof(text), "%d°", degrees);
+  const GFont font = fonts_get_system_font(FONT_STATUS);
+  const GRect box = sky_label_rect(beside, prv_text_size(text, font), clock, SKY_LABEL_LOWEST_Y);
+  if (box.size.w == 0) {
+    return;
+  }
+  prv_draw_on_sky(ctx, text, font, GRect(box.origin.x, box.origin.y, box.size.w + 2, box.size.h),
+                  GTextAlignmentLeft, palette->text_shadow, 1);
+}
+
 static GColor prv_bar_color(const GameState *state) {
 #ifdef PBL_COLOR
   if (state->is_dead) {

@@ -68,6 +68,16 @@ static const DemoScene SCENES[] = {
     CAT_BREED_SIAMESE, false, 0, 0, false, false, WEATHER_SNOW, -5, DEC_SUN },
   { 13, 0, 4500, 8000, 2, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 75, false,
     CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_PARTLY_CLOUDY, 15, DEC_SUN },
+  // The temperature beside the sun: mid-morning, at the right and left edges
+  // with three characters, and at noon just under the clock.
+  { 10, 0, 2600, 8000, 1, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 85, false,
+    CAT_BREED_ORANGE, false, 0, 0, false, false, WEATHER_CLEAR, 14, DEC_SUN },
+  { 15, 50, 6100, 8000, 2, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 60, false,
+    CAT_BREED_VOID, false, 0, 0, false, false, WEATHER_CLEAR, -40, DEC_SUN },
+  { 7, 30, 150, 8000, 1, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 95, false,
+    CAT_BREED_SIAMESE, false, 0, 0, false, false, WEATHER_CLEAR, 104, DEC_SUN },
+  { 11, 50, 3900, 8000, 3, PET_STATE_ENERGETIC, PET_STATE_ENERGETIC, 80, false,
+    CAT_BREED_TUXEDO, false, 0, 0, false, false, WEATHER_CLEAR, 21, DEC_SUN },
 };
 
 static unsigned s_index;

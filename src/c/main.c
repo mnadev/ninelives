@@ -389,7 +389,11 @@ static void prv_canvas_update(Layer *layer, GContext *ctx) {
   GRect clock = hud_clock_rect(&now);
   clock.origin.y += clock_dy;
 
-  scene_draw(ctx, &scene, clock);
+  const GRect sky_body = scene_draw(ctx, &scene, clock);
+  if (weather.current && sky_body.size.w) {
+    hud_draw_temperature(ctx, sky_body, weather.degrees,
+                         scene_palette(scene.sky.phase, scene.condition), clock);
+  }
 
   graphics_context_set_compositing_mode(ctx, GCompOpSet);
   const GRect speaker = state->is_dead ? prv_draw_grave(ctx)
