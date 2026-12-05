@@ -25,6 +25,9 @@ void shim_set_sleeping(bool sleeping);
 
 void shim_set_battery(uint8_t percent, bool charging, bool plugged);
 
+// How many times `key` has been written since the last reset.
+int shim_persist_writes(uint32_t key);
+
 void shim_dict_reset(DictionaryIterator *iter);
 void shim_dict_add_cstring(DictionaryIterator *iter, uint32_t key, const char *value);
 void shim_dict_add_int32(DictionaryIterator *iter, uint32_t key, int32_t value);

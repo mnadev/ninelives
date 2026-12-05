@@ -119,6 +119,45 @@ static void test_sun_times_are_dropped_after_a_time_zone_change(void) {
   CHECK(weather_now(prv_day() + 12 * H + 5 * M).has_sun);
 }
 
+// Kiribati (UTC+14) and Hawaii (UTC-10) read the same on the clock, a day apart.
+static void test_sun_times_are_dropped_after_crossing_the_date_line(void) {
+  setenv("TZ", "KIR-14", 1);
+  tzset();
+  prv_rainy_noon();
+  setenv("TZ", "HST10", 1);
+  tzset();
+  const WeatherNow away = weather_now(prv_day() + 12 * H + 5 * M);
+  setenv("TZ", "UTC", 1);
+  tzset();
+  CHECK(away.current);
+  CHECK(!away.has_sun);
+}
+
+// A temperature no place on Earth has is a garbled message; what was there stays.
+static void test_impossible_temperature_is_ignored(void) {
+  prv_rainy_noon();
+  prv_send(INT32_MAX, WEATHER_CLEAR, prv_day() + 7 * H, prv_day() + 16 * H, TEMP_UNIT_CELSIUS);
+  prv_send(INT32_MIN, WEATHER_CLEAR, prv_day() + 7 * H, prv_day() + 16 * H, TEMP_UNIT_CELSIUS);
+  const WeatherNow w = weather_now(prv_day() + 12 * H + 1 * M);
+  CHECK(w.current);
+  CHECK_EQ(w.condition, WEATHER_RAIN);
+  CHECK_EQ(w.degrees, 10);
+}
+
+// An update that changes nothing but the time only writes the time.
+static void test_unchanged_weather_isnt_written_again(void) {
+  prv_rainy_noon();
+  shim_set_now(prv_day(), 12, 30, 0);
+  prv_send(97, WEATHER_RAIN, prv_day() + 7 * H, prv_day() + 16 * H + 30 * M, TEMP_UNIT_CELSIUS);
+  CHECK_EQ(shim_persist_writes(PERSIST_KEY_WEATHER_AT), 2);
+  CHECK_EQ(shim_persist_writes(PERSIST_KEY_WEATHER_TENTHS), 1);
+  CHECK_EQ(shim_persist_writes(PERSIST_KEY_WEATHER_CONDITION), 1);
+  CHECK_EQ(shim_persist_writes(PERSIST_KEY_SUNRISE), 1);
+  CHECK_EQ(shim_persist_writes(PERSIST_KEY_SUNSET), 1);
+  CHECK_EQ(shim_persist_writes(PERSIST_KEY_WEATHER_UTC_OFFSET), 1);
+  CHECK_EQ(shim_persist_writes(PERSIST_KEY_TEMP_UNIT), 1);
+}
+
 static void test_weather_off_hides_everything_and_stops_requests(void) {
   prv_rainy_noon();
   prv_send_setting(MESSAGE_KEY_WeatherOn, 0);
@@ -172,6 +211,9 @@ static const TestCase TESTS[] = {
   TEST_CASE(test_missing_sun_times_keep_the_weather),
   TEST_CASE(test_update_from_the_future_is_not_current),
   TEST_CASE(test_sun_times_are_dropped_after_a_time_zone_change),
+  TEST_CASE(test_sun_times_are_dropped_after_crossing_the_date_line),
+  TEST_CASE(test_impossible_temperature_is_ignored),
+  TEST_CASE(test_unchanged_weather_isnt_written_again),
   TEST_CASE(test_weather_off_hides_everything_and_stops_requests),
   TEST_CASE(test_first_request_goes_out_at_once),
   TEST_CASE(test_requests_every_thirty_minutes_retrying_every_ten),

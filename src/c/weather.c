@@ -7,6 +7,9 @@
 #define CURRENT_FOR_S (3 * SECONDS_PER_HOUR)
 #define REFRESH_AFTER_S (30 * SECONDS_PER_MINUTE)
 #define RETRY_AFTER_S (10 * SECONDS_PER_MINUTE)
+// No place on Earth is hotter or colder than 100°C, in tenths: past that the
+// message is garbled.
+#define TENTHS_LIMIT 1000
 
 static bool s_on;
 static TempUnit s_unit;
@@ -25,25 +28,36 @@ static int32_t prv_read_int_or(uint32_t key, int32_t fallback) {
   return persist_exists(key) ? persist_read_int(key) : fallback;
 }
 
+// Writes `value` unless it's already stored, sparing the flash.
+static void prv_save(uint32_t key, int32_t value) {
+  if (!persist_exists(key) || persist_read_int(key) != value) {
+    persist_write_int(key, value);
+  }
+}
+
 static WeatherCondition prv_condition(int32_t value) {
   return value >= WEATHER_UNKNOWN && value <= WEATHER_STORM ? (WeatherCondition)value
                                                              : WEATHER_UNKNOWN;
 }
 
-// How far the local clock runs from UTC, folded into [-12h, +12h). It's only
-// ever compared with itself, so zones a day apart (+14 and -10) reading the
-// same is harmless, and folding keeps it steady across midnight.
+// Days from 1970-01-01 to a date (Howard Hinnant's days_from_civil).
+static int32_t prv_days_from_civil(int year, int month, int day) {
+  year -= month <= 2;
+  const int era = (year >= 0 ? year : year - 399) / 400;
+  const int year_of_era = year - era * 400;
+  const int day_of_year = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+  const int day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+  return era * 146097 + day_of_era - 719468;
+}
+
+// How far the local clock runs from UTC, date included, so zones that read
+// the same a day apart (+14 and -10) still differ.
 static int32_t prv_utc_offset(time_t now) {
   const struct tm *local = localtime(&now);
-  int32_t offset = local->tm_hour * SECONDS_PER_HOUR + local->tm_min * SECONDS_PER_MINUTE
-                   + local->tm_sec - (int32_t)(now % SECONDS_PER_DAY);
-  while (offset >= 12 * SECONDS_PER_HOUR) {
-    offset -= SECONDS_PER_DAY;
-  }
-  while (offset < -12 * SECONDS_PER_HOUR) {
-    offset += SECONDS_PER_DAY;
-  }
-  return offset;
+  const int32_t local_seconds =
+      prv_days_from_civil(local->tm_year + 1900, local->tm_mon + 1, local->tm_mday) * SECONDS_PER_DAY
+      + local->tm_hour * SECONDS_PER_HOUR + local->tm_min * SECONDS_PER_MINUTE + local->tm_sec;
+  return local_seconds - (int32_t)now;
 }
 
 // Tenths to whole degrees, halves away from zero.
@@ -73,19 +87,21 @@ void weather_on_message(DictionaryIterator *iter) {
       s_request_now = true;
     }
     s_on = on;
-    persist_write_int(PERSIST_KEY_WEATHER_ON, on);
+    prv_save(PERSIST_KEY_WEATHER_ON, on);
   }
   if (message_int(iter, MESSAGE_KEY_TempUnit, &value)) {
     s_unit = value == TEMP_UNIT_FAHRENHEIT ? TEMP_UNIT_FAHRENHEIT : TEMP_UNIT_CELSIUS;
-    persist_write_int(PERSIST_KEY_TEMP_UNIT, s_unit);
+    prv_save(PERSIST_KEY_TEMP_UNIT, s_unit);
   }
 
-  // Only a whole update counts, so a new temperature never meets old sun times.
+  // Only a whole, believable update counts, so a new temperature never meets
+  // old sun times.
   int32_t tenths, condition, sunrise, sunset;
   if (!message_int(iter, MESSAGE_KEY_WeatherTemp, &tenths)
       || !message_int(iter, MESSAGE_KEY_WeatherCondition, &condition)
       || !message_int(iter, MESSAGE_KEY_Sunrise, &sunrise)
-      || !message_int(iter, MESSAGE_KEY_Sunset, &sunset)) {
+      || !message_int(iter, MESSAGE_KEY_Sunset, &sunset)
+      || tenths < -TENTHS_LIMIT || tenths > TENTHS_LIMIT) {
     return;
   }
   const time_t now = time(NULL);
@@ -95,12 +111,12 @@ void weather_on_message(DictionaryIterator *iter) {
   s_sun = (SunTimes){ sunrise, sunset };
   s_arrived = now;
   s_utc_offset = prv_utc_offset(now);
-  persist_write_int(PERSIST_KEY_WEATHER_TENTHS, s_tenths);
-  persist_write_int(PERSIST_KEY_WEATHER_CONDITION, s_condition);
-  persist_write_int(PERSIST_KEY_SUNRISE, sunrise);
-  persist_write_int(PERSIST_KEY_SUNSET, sunset);
-  persist_write_int(PERSIST_KEY_WEATHER_AT, (int32_t)now);
-  persist_write_int(PERSIST_KEY_WEATHER_UTC_OFFSET, s_utc_offset);
+  prv_save(PERSIST_KEY_WEATHER_TENTHS, s_tenths);
+  prv_save(PERSIST_KEY_WEATHER_CONDITION, s_condition);
+  prv_save(PERSIST_KEY_SUNRISE, sunrise);
+  prv_save(PERSIST_KEY_SUNSET, sunset);
+  prv_save(PERSIST_KEY_WEATHER_AT, (int32_t)now);
+  prv_save(PERSIST_KEY_WEATHER_UTC_OFFSET, s_utc_offset);
 }
 
 WeatherNow weather_now(time_t now) {

@@ -18,6 +18,7 @@ typedef struct {
 } DayRecord;
 
 static PersistSlot s_persist[PERSIST_SLOTS];
+static int s_persist_writes[PERSIST_SLOTS];
 static DayRecord s_days[MAX_RECORDED_DAYS];
 static int s_day_count;
 static time_t s_now;
@@ -43,6 +44,7 @@ static int32_t prv_day_total(time_t day) {
 
 void shim_reset(void) {
   memset(s_persist, 0, sizeof(s_persist));
+  memset(s_persist_writes, 0, sizeof(s_persist_writes));
   memset(s_days, 0, sizeof(s_days));
   s_day_count = 0;
   s_now = shim_day(2026, 6, 1) + 12 * SECONDS_PER_HOUR;
@@ -131,7 +133,12 @@ status_t persist_write_int(const uint32_t key, const int32_t value) {
     return -1;
   }
   s_persist[key] = (PersistSlot){ .exists = true, .value = value };
+  s_persist_writes[key]++;
   return S_SUCCESS;
+}
+
+int shim_persist_writes(uint32_t key) {
+  return key < PERSIST_SLOTS ? s_persist_writes[key] : 0;
 }
 
 status_t persist_delete(const uint32_t key) {
